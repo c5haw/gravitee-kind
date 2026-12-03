@@ -244,7 +244,8 @@ This creates the Secret `gravitee-license` in `gravitee` and restarts any
 Gravitee pods already running. APIM, AM and AE all mount it as an **optional**
 volume, so they start without it: APIM and AM as Community Edition, and AE
 crash-looping until the licence arrives. `ae` is the last sync wave, so a
-missing licence holds up nothing else.
+missing licence holds up nothing else. Until then `ae` and `root` show
+Degraded; `make wait` expects that and ignores both.
 
 **Never commit a licence to this repo.** It is public. `.gitignore` excludes
 `*.key`, but the safe habit is to keep the file outside the clone entirely.

@@ -8,9 +8,15 @@ d="${DOMAIN:-localhost}"
 
 timeout_s="${WAIT_TIMEOUT:-2400}"
 deadline=$((SECONDS + timeout_s))
+# Every Application: root, platform, routes, gravitee-data, apim, am,
+# gravitee-apis and ae. Without a licence AE cannot start, and root takes its
+# health from its children, so neither can ever be Healthy: wait for the
+# other six instead.
 skip="^$"
+expect=8
 if ! kubectl -n gravitee get secret gravitee-license >/dev/null 2>&1; then
-  skip="^ae$"
+  skip="^(ae|root) "
+  expect=6
   echo "no gravitee-license secret: not waiting for Alert Engine (see README)"
 fi
 
@@ -18,11 +24,10 @@ last=""
 while :; do
   states=$(kubectl -n argocd get applications \
     -o jsonpath='{range .items[*]}{.metadata.name} {.status.sync.status}/{.status.health.status}{"\n"}{end}' \
-    2>/dev/null | grep -Ev "$skip " || true)
+    2>/dev/null | grep -Ev "$skip" || true)
   total=$(printf '%s\n' "$states" | grep -c . || true)
   ready=$(printf '%s\n' "$states" | grep -c ' Synced/Healthy$' || true)
-  # root + platform + routes + data + apim + am + gko = 7 without ae
-  if [ "$total" -ge 7 ] && [ "$ready" = "$total" ]; then
+  if [ "$total" -ge "$expect" ] && [ "$ready" = "$total" ]; then
     echo "all $total Applications Synced/Healthy (${SECONDS}s)"
     break
   fi
