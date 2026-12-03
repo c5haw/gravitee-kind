@@ -2,7 +2,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 # podinfo, as a smoke test for north-south traffic: host -> kind port map ->
-# Istio ingress gateway -> ambient mesh (ztunnel) -> pod.
+# Istio ingress gateway -> pod in the ambient-mesh namespace `ping`.
 #   curl http://ping.localhost/
 namespace: ping
 

@@ -111,8 +111,8 @@ make wait        # blocks until Synced/Healthy, then runs the smoke tests
 curl http://ping.localhost/
 ```
 
-The request goes host → kind port map → Istio ingress gateway → ztunnel →
-podinfo in the `ping` namespace, which is enrolled in the ambient mesh.
+The request goes host → kind port map → Istio ingress gateway → podinfo in
+the `ping` namespace, which is enrolled in the ambient mesh.
 
 The same backend is also published as an API through the APIM gateway. GKO
 creates it from [`gravitee/gko/ping.api.yaml`](gravitee/gko/ping.api.yaml):

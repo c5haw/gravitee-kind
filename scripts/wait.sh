@@ -52,7 +52,7 @@ check() {
     failed=1
   fi
 }
-check strict "ping via Istio -> ambient mesh"   http://ping.localhost/
+check strict "ping via Istio ingress gateway"   http://ping.localhost/
 check strict "ping via APIM gateway (GKO API)"  http://gateway.localhost/ping
 check reach  "APIM console"                     http://apim.localhost/console/
 check reach  "APIM management API"              http://apim.localhost/management/
