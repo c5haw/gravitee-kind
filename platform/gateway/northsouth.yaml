@@ -2,7 +2,8 @@
 # from the host names `northsouth/northsouth` in its gateways list.
 #
 # *.localhost resolves to 127.0.0.1 without /etc/hosts edits in curl, Chrome,
-# Firefox and the macOS resolver. A single-label wildcard: it matches
+# Firefox and the macOS resolver. The bare `localhost` cannot be listed:
+# Istio rejects hosts that are not fully qualified. A single-label wildcard: it matches
 # apim.localhost but NOT a.b.localhost, so keep hostnames flat.
 apiVersion: networking.istio.io/v1
 kind: Gateway
@@ -17,14 +18,12 @@ spec:
         name: http
         protocol: HTTP
       hosts:
-        - "*/localhost"
         - "*/*.localhost"
     - port:
         number: 443
         name: https
         protocol: HTTPS
       hosts:
-        - "*/localhost"
         - "*/*.localhost"
       tls:
         # SIMPLE, not MUTUAL: MUTUAL demands a client certificate, which no
