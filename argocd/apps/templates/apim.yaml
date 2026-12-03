@@ -53,8 +53,7 @@ spec:
     automated:
       prune: true
       selfHeal: true
-    syncOptions:
-      - CreateNamespace=true
+    # No CreateNamespace: platform/namespaces owns `gravitee`, with its mesh label.
     retry:
       limit: 10
       backoff:

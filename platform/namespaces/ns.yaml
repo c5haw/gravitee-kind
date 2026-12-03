@@ -1,7 +1,14 @@
-# Operator namespaces stay OUT of the ambient mesh on purpose. A controller
-# whose API-server calls go through ztunnel can stall long enough to lose its
+# Every namespace, created first (sync wave -99999), so each one has its mesh
+# label before Istio is up and long before anything is scheduled into it.
+#
+# IN the ambient mesh: `ping` and `gravitee` (APIM, AM, AE, MongoDB, Redis).
+# The Gravitee Applications do not create their namespace; if this file did
+# not, Argo CD's CreateNamespace would make it unlabelled and nothing in it
+# would join the mesh.
+#
+# OUT of the mesh, on purpose: the operator namespaces. A controller whose
+# API-server calls go through ztunnel can stall long enough to lose its
 # leader-election lease and exit, over and over ("leader election lost").
-# Only `ping` is enrolled, to show mesh traffic working.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -46,5 +53,12 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: ping
+  labels:
+    istio.io/dataplane-mode: ambient
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gravitee
   labels:
     istio.io/dataplane-mode: ambient
