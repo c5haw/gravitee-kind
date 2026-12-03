@@ -1,7 +1,9 @@
+# APIs published through APIM by GKO: custom resources, not the operator.
+# The operator itself is installed by `platform` (platform/gko).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: gravitee-gko
+  name: gravitee-apis
   namespace: argocd
   annotations:
     argocd.argoproj.io/sync-wave: "3"
@@ -12,7 +14,7 @@ spec:
   source:
     repoURL: {{ .Values.repoURL }}
     targetRevision: {{ .Values.targetRevision }}
-    path: gravitee/gko
+    path: gravitee/apis
   destination:
     server: https://kubernetes.default.svc
     namespace: gravitee

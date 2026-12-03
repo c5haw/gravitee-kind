@@ -92,8 +92,23 @@ each one the domain. Each wave waits for the previous one to be Healthy:
 | 1 | `routes` | the north-south Gateway, its certificate and every hostname ([`routes/`](routes)) |
 | 1 | `gravitee-data` | a MongoDB replica set and a Redis instance for Gravitee |
 | 2 | `apim`, `am` | the Gravitee Helm charts |
-| 3 | `gravitee-gko` | an API published through APIM by GKO |
+| 3 | `gravitee-apis` | APIs that GKO publishes into APIM ([`gravitee/apis/`](gravitee/apis)) |
 | 4 | `ae` | Alert Engine |
+
+The repo splits every component the same way. **Operators and their CRDs**
+are in `platform/`. **What they run** is in its own Application, one wave or
+more later:
+
+| Operator (`platform/`) | What it runs |
+|---|---|
+| `gko` | `gravitee-apis`: the APIs it publishes into APIM |
+| `mongodb` | `gravitee-data`: the `mongodb` replica set |
+| `redis` | `gravitee-data`: the `redis` instance |
+| `strimzi` | nothing yet; it is there for a Kafka cluster |
+| `cert-manager` | `routes`: the gateway certificate |
+
+Nothing is installed twice. The custom resources need their CRDs, which only
+exist once `platform` is Healthy.
 
 The `platform` Application is one kustomization, ordered by its own sync waves:
 
@@ -130,7 +145,7 @@ The request goes host → kind port map → Istio ingress gateway → podinfo in
 the `ping` namespace, which is enrolled in the ambient mesh.
 
 The same backend is also published as an API through the APIM gateway. GKO
-creates it from [`gravitee/gko/ping.api.yaml`](gravitee/gko/ping.api.yaml):
+creates it from [`gravitee/apis/ping.api.yaml`](gravitee/apis/ping.api.yaml):
 
 ```bash
 curl http://gateway.localhost/ping
