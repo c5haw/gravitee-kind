@@ -1,0 +1,19 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# A GKO-managed API: podinfo published through the APIM gateway.
+#   curl http://gateway.localhost/ping
+namespace: gravitee
+
+resources:
+  - context.yaml
+  - ping.api.yaml
+
+# APIM's default in-memory admin. LOCAL-ONLY, like everything else here.
+secretGenerator:
+  - name: gko-management-credentials
+    literals:
+      - username=admin
+      - password=admin
+    options:
+      disableNameSuffixHash: true

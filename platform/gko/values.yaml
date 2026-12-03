@@ -1,0 +1,15 @@
+manager:
+  # GKO applies its OWN CRDs at startup rather than shipping them as
+  # chart files, so they never appear in `kustomize build` output.
+  # Leave this on -- it is what creates the gravitee.io types.
+  applyCRDs: true
+  scope:
+    # Cluster-scoped. With `false` it watches only its own namespace
+    # (`gko`), where there are no custom resources, and silently
+    # reconciles nothing while the CRs elsewhere are accepted and ignored.
+    cluster: true
+gatewayAPI:
+  # Istio owns the Gateway API CRDs here; GKO must not re-apply them.
+  applyCRDs: false
+  controller:
+    enabled: false

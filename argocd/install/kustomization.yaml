@@ -1,0 +1,34 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Argo CD itself. Applied once by `make argocd`; everything after that is
+# pulled from this repo by Argo CD.
+#
+# The repo is PUBLIC, so Argo CD needs no repository credentials, and it
+# deploys to its own cluster (https://kubernetes.default.svc), so it needs no
+# cluster secret either. Nothing in this directory is a secret.
+namespace: argocd
+
+resources:
+  - ns.yaml
+  - https://raw.githubusercontent.com/argoproj/argo-cd/v3.4.4/manifests/install.yaml
+  # Istio 1.30 expects the Gateway API CRDs to exist.
+  - https://github.com/kubernetes-sigs/gateway-api//config/crd/experimental?ref=v1.5.1
+
+configMapGenerator:
+  - name: argocd-cmd-params-cm
+    behavior: merge
+    literals:
+      # Plain HTTP behind the Istio gateway (http://argocd.localhost).
+      - server.insecure=true
+  - name: argocd-cm
+    behavior: merge
+    literals:
+      - timeout.reconciliation=60s
+      # The platform layer inflates Helm charts through kustomize.
+      - kustomize.buildOptions=--enable-helm
+    files:
+      # Argo CD stopped assessing child Application health in 1.8. Without
+      # this the app-of-apps sync waves do not wait for one wave's
+      # Applications to be Healthy before starting the next.
+      - resource.customizations.health.argoproj.io_Application=application-health.lua

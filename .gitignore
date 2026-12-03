@@ -1,0 +1,7 @@
+# The kustomize helm inflator writes charts here. Never commit them.
+charts/
+# Gravitee licences never go in this repo -- `make license` reads one from
+# wherever you keep it.
+*.key
+license*.txt
+.DS_Store

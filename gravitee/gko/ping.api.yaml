@@ -1,0 +1,41 @@
+apiVersion: gravitee.io/v1alpha1
+kind: ApiV4Definition
+metadata:
+  name: ping
+spec:
+  contextRef:
+    name: apim
+  name: ping
+  description: podinfo, published through the APIM gateway by GKO
+  version: "1.0"
+  type: PROXY
+  state: STARTED
+  lifecycleState: PUBLISHED
+  visibility: PUBLIC
+  listeners:
+    - type: HTTP
+      paths:
+        - path: /ping
+      entrypoints:
+        - type: http-proxy
+          qos: AUTO
+  endpointGroups:
+    - name: Default HTTP proxy group
+      type: http-proxy
+      endpoints:
+        - name: podinfo
+          type: http-proxy
+          inheritConfiguration: false
+          secondary: false
+          configuration:
+            target: http://podinfo.ping.svc.cluster.local:9898
+  flowExecution:
+    mode: DEFAULT
+    matchRequired: false
+  plans:
+    KeyLess:
+      name: Free plan
+      description: Unauthenticated
+      security:
+        type: KEY_LESS
+  notifyMembers: false

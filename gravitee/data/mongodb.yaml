@@ -1,0 +1,90 @@
+# One single-member MongoDB replica set shared by APIM and AM, each in its own
+# database. Reconciled by MCK (platform/mongodb).
+#
+# The service account the database pods run as must exist in THIS namespace --
+# MCK does not create it outside its own.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: mongodb-kubernetes-appdb
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: mongodb-kubernetes-appdb
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["patch", "delete", "get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: mongodb-kubernetes-appdb
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: mongodb-kubernetes-appdb
+subjects:
+  - kind: ServiceAccount
+    name: mongodb-kubernetes-appdb
+---
+# LOCAL-ONLY CREDENTIAL. This repo is public and the password is in it on
+# purpose: the database is reachable only inside a kind cluster on your
+# laptop. Never reuse this file anywhere else. The same value is in the mongo
+# URIs in gravitee/values/*.yaml.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mongodb-gravitee
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+type: Opaque
+stringData:
+  password: local-only-not-a-secret
+---
+apiVersion: mongodbcommunity.mongodb.com/v1
+kind: MongoDBCommunity
+metadata:
+  name: mongodb
+spec:
+  type: ReplicaSet
+  members: 1
+  version: "9.0.2"
+  security:
+    authentication:
+      modes: ["SCRAM"]
+    tls:
+      enabled: false
+  users:
+    - name: gravitee
+      db: admin
+      passwordSecretRef:
+        name: mongodb-gravitee
+      scramCredentialsSecretName: gravitee
+      roles:
+        - { name: readWrite, db: gravitee-apim }
+        - { name: dbAdmin, db: gravitee-apim }
+        - { name: readWrite, db: gravitee-am }
+        - { name: dbAdmin, db: gravitee-am }
+  statefulSet:
+    spec:
+      template:
+        spec:
+          containers:
+            - name: mongod
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                limits:
+                  memory: 1Gi

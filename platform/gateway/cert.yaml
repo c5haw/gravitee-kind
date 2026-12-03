@@ -1,0 +1,31 @@
+# Serving certificate for the gateway's HTTPS server, issued off the lab CA.
+# The CA secret reaches this namespace through kubernetes-replicator (see the
+# replicate-to annotation in ../istio-csr/certs.yaml). Pointing credentialName
+# straight at the CA certificate does not work in a browser.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: northsouth-ca
+spec:
+  ca:
+    secretName: lab-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: northsouth-tls
+spec:
+  secretName: northsouth-tls
+  commonName: localhost
+  dnsNames:
+    - localhost
+    - "*.localhost"
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  usages:
+    - server auth
+  issuerRef:
+    name: northsouth-ca
+    kind: Issuer
+    group: cert-manager.io

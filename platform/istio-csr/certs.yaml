@@ -1,0 +1,45 @@
+# A self-signed root CA for the lab. It signs the mesh workload certificates
+# (through istio-csr) and the ingress gateway's serving certificate.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: lab-ca
+  namespace: istio-system
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: lab-ca
+  namespace: istio-system
+spec:
+  isCA: true
+  commonName: gravitee-kind lab CA
+  dnsNames:
+    - localhost
+    - "*.localhost"
+    - cluster.local
+  secretName: lab-ca
+  secretTemplate:
+    annotations:
+      # A comma-separated list of namespace REGEXES, not globs.
+      replicator.v1.mittwald.de/replicate-to: "cert-manager,northsouth"
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: lab-ca
+    kind: Issuer
+    group: cert-manager.io
+---
+# The issuer istio-csr signs workload certificates with -- the chart's default
+# name. A CA issuer backed by the root above, NOT the self-signed one.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: istio-ca
+  namespace: istio-system
+spec:
+  ca:
+    secretName: lab-ca

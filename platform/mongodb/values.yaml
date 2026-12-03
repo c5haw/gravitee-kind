@@ -1,0 +1,69 @@
+# MongoDB Controllers for Kubernetes (MCK), for the MongoDBCommunity CR in
+# gravitee/data.
+#
+# WATCH EVERY NAMESPACE. The MongoDB instance lives in `gravitee`, not in the
+# operator's namespace, so a namespace-scoped operator would reconcile nothing. "*" is this chart's spelling of cluster-wide -- unset means
+# "the operator's own namespace", taken from a fieldRef, which is the wrong
+# answer here and the easy one to leave by accident.
+operator:
+  watchNamespace: "*"
+
+  # ONLY THE COMMUNITY RESOURCE. The chart watches six kinds by default --
+  # mongodb, opsmanagers, mongodbusers, mongodbcommunity, mongodbsearch,
+  # voyageais -- which are Enterprise, Ops Manager, Atlas Search and AI
+  # features this lab does not have and cannot license. Trimming the
+  # list narrows the operator's RBAC and its watches to the one kind in use.
+  #
+  # TRIM THIS AND NOT THE CRDs. The CRDs arrive wholesale from the chart's
+  # crds/ directory and are harmless unused; an operator told to watch a kind
+  # whose CRD is absent fails to start instead.
+  watchedResources:
+    - mongodbcommunity
+
+  # NO TELEMETRY. The operator collects cluster, deployment and operator
+  # inventory and SENDS IT TO MONGODB every 168h by default -- an outbound
+  # call to a third party carrying a description of this cluster.
+  #
+  # `enabled: false` also drops the ClusterRole the chart grants purely for
+  # collection (templates/operator-roles-telemetry.yaml is gated on the same
+  # value), so this narrows RBAC as well as egress.
+  telemetry:
+    enabled: false
+
+# One replica. This reconciles one small MongoDB on a laptop cluster; a second would contend for the same leader lease and buy nothing.
+replicaCount: 1
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 128Mi
+  limits:
+    memory: 512Mi
+
+##
+## THE SLIM SERVER IMAGE, which is 41% less to pull.
+##
+## Measured per-arch off quay's manifest API rather than estimated:
+##
+##   9.0.2-ubi8        359 MB compressed, 13 layers
+##   9.0.2-ubi8-slim   212 MB compressed, 10 layers
+##
+## 147 MB less per pod. On a slow link the full image has kept the first
+## MongoDB pod in PodInitializing for over ten minutes while APIM sat in
+## CrashLoopBackOff waiting for it. This is availability, not tidiness.
+##
+## THE OPERATOR COMPOSES THE TAG from version and this value --
+## `<spec.version>-<imageType>` -- and passes it through as MDB_IMAGE_TYPE. So
+## the image choice lives here, cluster-wide, and the CR in
+## gravitee/data/mongodb.yaml stays unchanged: they pin only the VERSION, which
+## is the part carrying compatibility meaning.
+##
+## WHAT SLIM DROPS is the MongoDB Database Tools and some diagnostics. The
+## agent and the readiness probe are separate images and this container only has
+## to run mongod, so nothing in the reconcile path needs them -- but `mongosh`
+## is no longer there for in-container debugging, which is worth knowing BEFORE
+## somebody reaches for it.
+##
+community:
+  mongodb:
+    imageType: ubi8-slim

@@ -1,0 +1,46 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+commonAnnotations:
+  argocd.argoproj.io/sync-wave: "-1"
+
+resources:
+  - certs.yaml
+
+helmCharts:
+  - name: cert-manager-istio-csr
+    repo: https://charts.jetstack.io
+    version: 0.16.0
+    namespace: cert-manager
+    releaseName: cert-manager-istio-csr
+    valuesInline:
+      app:
+        tls:
+          rootCAFile: /var/run/secrets/istio-csr/ca.crt
+          certificateDNSNames:
+            - cert-manager-istio-csr.cert-manager.svc
+
+          # 30 DAYS, UP FROM THE CHART'S 1 HOUR. Deliberately relaxed for a
+          # laptop. A one-hour workload certificate expires while the machine
+          # sleeps, and ztunnel does NOT recover from an already-expired one:
+          # every mesh hop then fails with errors that never mention a
+          # certificate. Wrong for a real cluster, right for this one.
+          #
+          # If it bites anyway:  kubectl -n ztunnel rollout restart ds/ztunnel
+          certificateDuration: 720h
+          istiodCertificateDuration: 720h
+          istiodCertificateRenewBefore: 240h
+
+        server:
+          caTrustedNodeAccounts: ztunnel/ztunnel
+          # A CEILING, not a duration: istio-csr issues the smaller of this
+          # and what the CSR asks for (Istio's workload default is 24h).
+          maxCertificateDuration: 720h
+
+      volumeMounts:
+        - name: root-ca
+          mountPath: /var/run/secrets/istio-csr
+      volumes:
+        - name: root-ca
+          secret:
+            secretName: lab-ca

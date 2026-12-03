@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# The platform layer: one Argo CD Application, ordered by sync wave.
+# The CA chain comes first because everything later asks it for certificates:
+#   replicator / cert-manager / istio-cni (-3) -> istio-csr (-1) -> istio and
+#   the operators (0) -> ingress gateway and ping (1)
+resources:
+  - namespaces # -99999
+  - replicator # -3
+  - cni # -3
+  - cert-manager # -3
+  - istio-csr # -1
+  - istio # 0
+  - gko # 0
+  - redis # 0
+  - mongodb # 0
+  - strimzi # 0
+  - gateway # 1
+  - ping # 1

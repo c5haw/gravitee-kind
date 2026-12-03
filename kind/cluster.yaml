@@ -1,0 +1,27 @@
+# One control-plane node and one worker. The worker publishes the Istio
+# ingress gateway's NodePorts on the host:
+#
+#   host :80     -> NodePort 32700 -> gateway :80   (HTTP)
+#   host :8443   -> NodePort 32701 -> gateway :443  (HTTPS, lab CA)
+#   host :15021  -> NodePort 32767 -> gateway status
+#
+# The API server is pinned to 127.0.0.1:6443 so the kind-gravitee context
+# stays the same across recreations.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: gravitee
+
+networking:
+  apiServerAddress: "127.0.0.1"
+  apiServerPort: 6443
+
+nodes:
+  - role: control-plane
+  - role: worker
+    extraPortMappings:
+      - containerPort: 32700
+        hostPort: 80
+      - containerPort: 32701
+        hostPort: 8443
+      - containerPort: 32767
+        hostPort: 15021

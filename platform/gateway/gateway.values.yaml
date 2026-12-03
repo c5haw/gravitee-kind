@@ -1,0 +1,36 @@
+# The north-south ingress gateway. kind maps its NodePorts to the host
+# (kind/cluster.yaml):  32700 -> :80, 32701 -> :8443, 32767 -> :15021
+profile: ambient
+
+global:
+  variant: distroless
+
+service:
+  type: NodePort
+  ports:
+    - name: status-port
+      port: 15021
+      protocol: TCP
+      targetPort: 15021
+      nodePort: 32767
+    - name: http2
+      port: 80
+      protocol: TCP
+      targetPort: 80
+      nodePort: 32700
+    - name: https
+      port: 443
+      protocol: TCP
+      targetPort: 443
+      nodePort: 32701
+
+# One replica. metrics-server is not installed, so the HPA can never scale up
+# anyway -- it reports cpu <unknown> and sits at the floor.
+autoscaling:
+  minReplicas: 1
+  maxReplicas: 1
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi

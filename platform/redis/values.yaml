@@ -1,0 +1,9 @@
+# Watch every namespace: the Redis instance lives in `gravitee`.
+watchNamespace: ""
+replicas: 1
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi
+  limits:
+    memory: 256Mi

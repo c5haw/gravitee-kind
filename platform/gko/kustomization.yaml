@@ -1,0 +1,11 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+helmCharts:
+  - name: gko
+    repo: https://helm.gravitee.io
+    version: 4.14.0
+    releaseName: gko
+    # Explicit: the gko templates render `namespace: {{ .Release.Namespace }}`.
+    namespace: gko
+    valuesFile: values.yaml

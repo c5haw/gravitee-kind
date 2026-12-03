@@ -1,0 +1,75 @@
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: apim
+  namespace: gravitee
+spec:
+  hosts:
+    - apim.localhost
+  gateways:
+    - northsouth/northsouth
+  http:
+    - name: root
+      match:
+        - uri:
+            exact: /
+      redirect:
+        uri: /console/
+    - name: console
+      match:
+        - uri:
+            prefix: /console
+      rewrite:
+        uriRegexRewrite:
+          match: ^/console/?(.*)?$
+          rewrite: /\1
+      route:
+        - destination:
+            host: apim-ui
+            port:
+              number: 8002
+    # Before /portal: /portal-ui would otherwise match the API's /portal.
+    - name: portal-ui
+      match:
+        - uri:
+            prefix: /portal-ui
+      rewrite:
+        uriRegexRewrite:
+          match: ^/portal-ui/?(.*)?$
+          rewrite: /\1
+      route:
+        - destination:
+            host: apim-portal
+            port:
+              number: 8003
+    - name: management-api
+      match:
+        - uri:
+            prefix: /management
+        - uri:
+            prefix: /portal
+        - uri:
+            prefix: /automation
+      route:
+        - destination:
+            host: apim-api
+            port:
+              number: 83
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: apim-gateway
+  namespace: gravitee
+spec:
+  hosts:
+    - gateway.localhost
+  gateways:
+    - northsouth/northsouth
+  http:
+    - name: gateway
+      route:
+        - destination:
+            host: apim-gateway
+            port:
+              number: 82

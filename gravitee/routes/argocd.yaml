@@ -1,0 +1,19 @@
+# Argo CD's UI. argocd-server runs with server.insecure=true
+# (argocd/install), so it serves plain HTTP here instead of redirecting.
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: argocd
+  namespace: argocd
+spec:
+  hosts:
+    - argocd.localhost
+  gateways:
+    - northsouth/northsouth
+  http:
+    - name: argocd
+      route:
+        - destination:
+            host: argocd-server
+            port:
+              number: 80

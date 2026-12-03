@@ -1,0 +1,54 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Default sync wave (0). The MongoDBCommunity instance it reconciles is
+# declared in gravitee/data, a separate Application that syncs after this one.
+#
+# WHY AN OPERATOR AND NOT A CHART. The Bitnami `mongodb` chart (and the
+# subchart APIM still references) is gone from the free public catalogue --
+# the index 302s and the tarball answers 403. An operator CR is a few lines of
+# our own YAML, and the only thing fetched at render time is this chart, from
+# a repository MongoDB themselves publish.
+#
+# MCK, NOT THE COMMUNITY OPERATOR. MongoDB merged the Community and Enterprise
+# operators into MongoDB Controllers for Kubernetes; best-effort support for
+# the standalone community-operator chart ended in November 2025 and its last
+# release was 0.13.0 in April 2025. mongodb-kubernetes 1.13.0 is from
+# 2026-09-28. The community CRD is unchanged -- MongoDBCommunity -- so this is
+# a change of operator, not of resource.
+
+helmCharts:
+  - name: mongodb-kubernetes
+    repo: https://mongodb.github.io/helm-charts
+    version: 1.13.0
+    releaseName: mongodb-operator
+    namespace: mongodb-operator
+    valuesFile: values.yaml
+    # Helm installs a chart's crds/ directory on first install only and never
+    # upgrades it -- and `helm template`, which is what kustomize runs, does
+    # not emit it at all unless asked. Without this the operator deploys and
+    # every MongoDBCommunity CR is rejected as an unknown kind. Same trap, same
+    # fix, as ../redis.
+    includeCRDs: true
+
+# SERVER-SIDE APPLY, for the CRDs only.
+#
+# These schemas embed full pod specs and are large; client-side apply keeps a
+# complete copy of the object in the
+# kubectl.kubernetes.io/last-applied-configuration annotation, and annotations
+# are capped at 262144 bytes in total, so the biggest are rejected outright
+# with "metadata.annotations: Too long". The operator then starts and logs "if
+# kind is a CRD, it should be installed before calling Start" for the kinds
+# that never landed -- which points at ordering rather than at a size limit.
+#
+# Scoped to CustomResourceDefinition rather than the whole layer: SSA changes
+# field-ownership semantics and there is no reason to take that on for the
+# Deployment and RBAC, which apply fine. Same reasoning as ../redis.
+patches:
+  - target:
+      kind: CustomResourceDefinition
+    patch: |-
+      - op: add
+        path: /metadata/annotations
+        value:
+          argocd.argoproj.io/sync-options: ServerSideApply=true

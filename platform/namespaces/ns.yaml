@@ -1,0 +1,50 @@
+# Operator namespaces stay OUT of the ambient mesh on purpose. A controller
+# whose API-server calls go through ztunnel can stall long enough to lose its
+# leader-election lease and exit, over and over ("leader election lost").
+# Only `ping` is enrolled, to show mesh traffic working.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cert-manager
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: istio-system
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ztunnel
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: northsouth
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gko
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: redis-operator
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mongodb-operator
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: strimzi
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ping
+  labels:
+    istio.io/dataplane-mode: ambient

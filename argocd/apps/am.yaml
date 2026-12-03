@@ -1,0 +1,38 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: am
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  # The chart from helm.gravitee.io, the values from this repo.
+  sources:
+    - repoURL: https://helm.gravitee.io
+      chart: am
+      targetRevision: 4.14.0
+      helm:
+        releaseName: am
+        valueFiles:
+          - $values/gravitee/values/am.yaml
+    - repoURL: https://github.com/c5haw/gravitee-kind.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: gravitee
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

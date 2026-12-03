@@ -1,0 +1,31 @@
+# Give the operator's health probes time to answer.
+#
+# A PATCH RATHER THAN A VALUE, BECAUSE THE CHART HAS NO KNOB FOR IT. The
+# livenessProbe/readinessProbe blocks in values.yaml accept
+# initialDelaySeconds and periodSeconds and the 1.1.0 template renders only
+# those two -- timeoutSeconds set there is silently dropped. Verified by
+# rendering: the memory bump beside it landed, the timeout did not.
+#
+# The default is one second. A JVM answering an HTTP health check inside a
+# second on a contended node is not a reasonable expectation, and three
+# consecutive misses have the kubelet kill the container -- which is what it
+# was doing, about thirty times a day.
+#
+# Strategic merge keyed by container name, not a JSON-6902 index path: the
+# chart is free to reorder containers between versions, and an index that
+# quietly points at the wrong one is the failure this repo has already had
+# with the portal's env patches.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: strimzi-cluster-operator
+  namespace: strimzi
+spec:
+  template:
+    spec:
+      containers:
+        - name: strimzi-cluster-operator
+          livenessProbe:
+            timeoutSeconds: 10
+          readinessProbe:
+            timeoutSeconds: 10

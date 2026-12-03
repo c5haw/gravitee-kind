@@ -1,0 +1,158 @@
+# Gravitee APIM 4.14 -- chart graviteeio/apim, release `apim`, namespace
+# `gravitee`. Every component is reached through the Istio ingress gateway
+# (gravitee/routes), so the chart's own Ingress and HTTPRoute are off.
+#
+#   http://apim.localhost/console/      Console UI       (admin / admin)
+#   http://apim.localhost/portal-ui/    Developer portal
+#   http://apim.localhost/management    Management API
+#   http://gateway.localhost/           API gateway
+
+# Shared MongoDB from gravitee/data. LOCAL-ONLY password, see mongodb.yaml.
+mongo:
+  uri: mongodb://gravitee:local-only-not-a-secret@mongodb-svc:27017/gravitee-apim?replicaSet=mongodb&authSource=admin&serverSelectionTimeoutMS=30000&connectTimeoutMS=30000
+
+management:
+  type: mongodb
+
+# Rate-limit counters in Redis (gravitee/data/redis.yaml). The Redis
+# repository plugin ships in the gateway image; nothing is downloaded.
+ratelimit:
+  type: redis
+
+# No Elasticsearch: analytics, tracing and the gateway reporter are off.
+# Add an ES cluster and flip these back to get the analytics dashboards.
+es:
+  enabled: false
+elasticsearch:
+  enabled: false
+
+# Alert Engine (gravitee/values/ae.yaml). Needs the licence -- see README.
+alerts:
+  enabled: true
+  endpoints:
+    - http://ae-engine:82/
+  security:
+    enabled: true
+    username: admin
+    password: adminadmin
+
+installation:
+  type: standalone
+  api:
+    url: http://apim.localhost
+  standalone:
+    console:
+      urls:
+        - orgId: DEFAULT
+          url: http://apim.localhost/console
+    portal:
+      urls:
+        - envId: DEFAULT
+          url: http://apim.localhost/portal-ui
+
+api:
+  enabled: true
+  replicaCount: 1
+  portalURL: http://apim.localhost/portal-ui
+  analytics:
+    type: none
+  otelTraces:
+    type: none
+  otelLogs:
+    type: none
+  deployment:
+    startupProbe:
+      # First start runs the Mongo migrations; on a laptop that is slow.
+      failureThreshold: 90
+  env:
+    # The lab serves plain HTTP; a Secure cookie would never be sent back.
+    - name: gravitee_jwt_cookie-secure
+      value: "false"
+    # What the console shows as the gateway entrypoint for every API.
+    - name: gravitee_portal_entrypoint
+      value: http://gateway.localhost
+  # The licence, if `make license` has created it. `optional: true` lets the
+  # pod start without one (Community Edition).
+  extraVolumes: |
+    - name: gravitee-license
+      secret:
+        secretName: gravitee-license
+        optional: true
+  extraVolumeMounts: |
+    - name: gravitee-license
+      mountPath: /opt/graviteeio-management-api/license
+      readOnly: true
+  ingress:
+    management:
+      enabled: false
+    portal:
+      enabled: false
+  autoscaling:
+    enabled: false
+  resources:
+    requests:
+      cpu: 200m
+      memory: 512Mi
+    limits:
+      memory: 1Gi
+
+gateway:
+  enabled: true
+  replicaCount: 1
+  reporters:
+    elasticsearch:
+      enabled: false
+  ratelimit:
+    redis:
+      host: redis
+      port: 6379
+  extraVolumes: |
+    - name: gravitee-license
+      secret:
+        secretName: gravitee-license
+        optional: true
+  extraVolumeMounts: |
+    - name: gravitee-license
+      mountPath: /opt/graviteeio-gateway/license
+      readOnly: true
+  ingress:
+    enabled: false
+  autoscaling:
+    enabled: false
+  resources:
+    requests:
+      cpu: 200m
+      memory: 512Mi
+    limits:
+      memory: 1Gi
+
+ui:
+  enabled: true
+  replicaCount: 1
+  # Relative: the console and the management API share apim.localhost.
+  baseURL: /management
+  ingress:
+    enabled: false
+  autoscaling:
+    enabled: false
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+portal:
+  enabled: true
+  replicaCount: 1
+  baseURL: /portal
+  ingress:
+    enabled: false
+  autoscaling:
+    enabled: false
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      memory: 256Mi

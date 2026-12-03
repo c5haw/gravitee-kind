@@ -1,0 +1,14 @@
+apiVersion: gravitee.io/v1alpha1
+kind: ManagementContext
+metadata:
+  name: apim
+spec:
+  # FULLY QUALIFIED. GKO's admission webhook runs in the `gko` namespace and
+  # resolves a short name there: `apim-api` alone fails with
+  # "dial tcp: lookup apim-api ... no such host".
+  baseUrl: http://apim-api.gravitee.svc.cluster.local:83
+  organizationId: DEFAULT
+  environmentId: DEFAULT
+  auth:
+    secretRef:
+      name: gko-management-credentials

@@ -1,0 +1,32 @@
+# Gravitee Alert Engine -- chart graviteeio/ae, release `ae`, namespace
+# `gravitee`. In-cluster only: APIM and AM connect to http://ae-engine:82.
+#
+# THERE IS NO AE 4.14. Alert Engine is versioned separately from APIM and AM;
+# 3.0.4 is the newest release, and the one APIM/AM 4.14 connect to.
+#
+# ENTERPRISE ONLY. AE will not start without a licence that includes
+# alert-engine. Run `make license LICENSE_FILE=/path/to/license.key` first.
+engine:
+  replicaCount: 1
+  authentication:
+    enabled: true
+    adminPassword: adminadmin
+  ingress:
+    enabled: false
+  autoscaling:
+    enabled: false
+  extraVolumes: |
+    - name: gravitee-license
+      secret:
+        secretName: gravitee-license
+        optional: true
+  extraVolumeMounts: |
+    - name: gravitee-license
+      mountPath: /opt/graviteeio-alert-engine/license
+      readOnly: true
+  resources:
+    requests:
+      cpu: 200m
+      memory: 512Mi
+    limits:
+      memory: 1Gi

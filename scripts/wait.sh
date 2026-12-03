@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Wait for every Argo CD Application to be Synced/Healthy, then smoke-test.
+# `ae` is not waited for when no licence secret exists -- it cannot start.
+set -euo pipefail
+
+timeout_s="${WAIT_TIMEOUT:-2400}"
+deadline=$((SECONDS + timeout_s))
+skip="^$"
+if ! kubectl -n gravitee get secret gravitee-license >/dev/null 2>&1; then
+  skip="^ae$"
+  echo "no gravitee-license secret: not waiting for Alert Engine (see README)"
+fi
+
+last=""
+while :; do
+  states=$(kubectl -n argocd get applications \
+    -o jsonpath='{range .items[*]}{.metadata.name} {.status.sync.status}/{.status.health.status}{"\n"}{end}' \
+    2>/dev/null | grep -Ev "$skip " || true)
+  total=$(printf '%s\n' "$states" | grep -c . || true)
+  ready=$(printf '%s\n' "$states" | grep -c ' Synced/Healthy$' || true)
+  # root + platform + data + apim + am + routes + gko = 7 without ae
+  if [ "$total" -ge 7 ] && [ "$ready" = "$total" ]; then
+    echo "all $total Applications Synced/Healthy (${SECONDS}s)"
+    break
+  fi
+  if [ "$ready/$total" != "$last" ]; then
+    echo "$ready/$total Applications Synced/Healthy (${SECONDS}s)"
+    last="$ready/$total"
+  fi
+  if [ "$SECONDS" -ge "$deadline" ]; then
+    echo "timed out after ${timeout_s}s -- the sync is probably still running." >&2
+    echo "Raise WAIT_TIMEOUT, or watch: kubectl -n argocd get applications -w" >&2
+    kubectl -n argocd get applications >&2
+    exit 1
+  fi
+  sleep 10
+done
+
+kubectl -n argocd get applications
+echo
+failed=0
+# strict: must answer 2xx.   reach: any HTTP answer below 500 -- proves the
+# route and the backend pod are up without depending on an endpoint's auth.
+check() {
+  local mode="$1" what="$2" url="$3" code
+  code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "$url" 2>/dev/null || true)
+  if { [ "$mode" = strict ] && [ "${code:0:1}" = 2 ]; } \
+     || { [ "$mode" = reach ] && [ "${code:-000}" != 000 ] && [ "$code" -lt 500 ]; }; then
+    printf '  ok    %-36s %s  (%s)\n' "$what" "$url" "$code"
+  else
+    printf '  FAIL  %-36s %s  (%s)\n' "$what" "$url" "${code:-no answer}"
+    failed=1
+  fi
+}
+check strict "ping via Istio -> ambient mesh"   http://ping.localhost/
+check strict "ping via APIM gateway (GKO API)"  http://gateway.localhost/ping
+check reach  "APIM console"                     http://apim.localhost/console/
+check reach  "APIM management API"              http://apim.localhost/management/
+check reach  "APIM developer portal"            http://apim.localhost/portal-ui/
+check reach  "AM console"                       http://am.localhost/
+check reach  "AM management API"                http://am.localhost/management/
+check reach  "AM gateway"                       http://auth.localhost/
+check reach  "Argo CD"                          http://argocd.localhost/
+exit "$failed"

@@ -1,0 +1,47 @@
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: am
+  namespace: gravitee
+spec:
+  hosts:
+    - am.localhost
+  gateways:
+    - northsouth/northsouth
+  http:
+    - name: management-api
+      match:
+        - uri:
+            prefix: /management
+      route:
+        - destination:
+            host: am-management-api
+            port:
+              number: 83
+    - name: console
+      route:
+        - destination:
+            host: am-management-ui
+            port:
+              number: 8002
+---
+# The AM gateway on its own host, at the root. It has no context-path setting,
+# so serving it under a path prefix would break every URL it generates.
+# Matches api.gateway.url in gravitee/values/am.yaml.
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: am-gateway
+  namespace: gravitee
+spec:
+  hosts:
+    - auth.localhost
+  gateways:
+    - northsouth/northsouth
+  http:
+    - name: gateway
+      route:
+        - destination:
+            host: am-gateway
+            port:
+              number: 82

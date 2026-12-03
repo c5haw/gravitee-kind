@@ -1,0 +1,102 @@
+# Gravitee Access Management 4.14 -- chart graviteeio/am, release `am`,
+# namespace `gravitee`. Reached through the Istio ingress gateway
+# (gravitee/routes); the chart's own Ingress is off.
+#
+#   http://am.localhost/            Console UI       (admin / adminadmin)
+#   http://am.localhost/management  Management API
+#   http://auth.localhost/          AM gateway (OAuth2 / OIDC endpoints)
+
+# Shared MongoDB from gravitee/data. LOCAL-ONLY password, see mongodb.yaml.
+mongo:
+  uri: mongodb://gravitee:local-only-not-a-secret@mongodb-svc:27017/gravitee-am?replicaSet=mongodb&authSource=admin&serverSelectionTimeoutMS=30000&connectTimeoutMS=30000
+
+management:
+  type: mongodb
+
+# Public URLs. Left empty the chart derives https://<ingress host> from the
+# disabled Ingress, which is wrong here.
+console:
+  ui:
+    url: http://am.localhost
+  api:
+    url: http://am.localhost/management
+
+# Alert Engine (gravitee/values/ae.yaml). Needs the licence -- see README.
+alerts:
+  enabled: true
+  endpoints:
+    - http://ae-engine:82/
+  security:
+    enabled: true
+    username: admin
+    password: adminadmin
+
+api:
+  enabled: true
+  replicaCount: 1
+  # The AM gateway's public URL -- the issuer and every OAuth2/OIDC endpoint
+  # the console shows are built from it. Left unset, the chart derives
+  # https://<gateway ingress host>/auth, which does not exist here.
+  gateway:
+    url: http://auth.localhost
+  ingress:
+    enabled: false
+  autoscaling:
+    enabled: false
+  deployment:
+    startupProbe:
+      failureThreshold: 90
+  extraVolumes: |
+    - name: gravitee-license
+      secret:
+        secretName: gravitee-license
+        optional: true
+  extraVolumeMounts: |
+    - name: gravitee-license
+      mountPath: /opt/graviteeio-am-management-api/license
+      readOnly: true
+  resources:
+    requests:
+      cpu: 200m
+      memory: 512Mi
+    limits:
+      memory: 1Gi
+
+gateway:
+  enabled: true
+  replicaCount: 1
+  ingress:
+    enabled: false
+  autoscaling:
+    enabled: false
+  extraVolumes: |
+    - name: gravitee-license
+      secret:
+        secretName: gravitee-license
+        optional: true
+  extraVolumeMounts: |
+    - name: gravitee-license
+      mountPath: /opt/graviteeio-am-gateway/license
+      readOnly: true
+  resources:
+    requests:
+      cpu: 200m
+      memory: 512Mi
+    limits:
+      memory: 1Gi
+
+ui:
+  enabled: true
+  replicaCount: 1
+  # Absolute, so the console works whichever host it is opened on.
+  baseURL: http://am.localhost/management
+  ingress:
+    enabled: false
+  autoscaling:
+    enabled: false
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      memory: 256Mi

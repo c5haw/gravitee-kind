@@ -1,0 +1,47 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Default sync wave (0). The Redis instance it reconciles is declared in
+# gravitee/data, a separate Application that syncs after this one.
+
+helmCharts:
+  - name: redis-operator
+    repo: https://ot-container-kit.github.io/helm-charts
+    version: 0.26.1
+    releaseName: redis-operator
+    namespace: redis-operator
+    valuesFile: values.yaml
+    # The chart ships crds/crds.yaml. Helm installs a chart's crds/ directory
+    # on first install only and never upgrades it -- but `helm template`, which
+    # is what kustomize runs, does not emit it at all unless asked. Without
+    # this the operator deploys and every Redis CR is rejected as an unknown
+    # kind.
+    includeCRDs: true
+
+# SERVER-SIDE APPLY, for the CRDs only.
+#
+# These schemas embed a full pod spec, and two of them are enormous --
+# RedisCluster alone is ~528KB of JSON. Client-side apply keeps a complete copy
+# of the object in the kubectl.kubernetes.io/last-applied-configuration
+# annotation, and annotations are capped at 262144 bytes in total, so those two
+# are rejected outright:
+#
+#   metadata.annotations: Too long: may not be more than 262144 bytes
+#
+# The operator then starts and logs "if kind is a CRD, it should be installed
+# before calling Start" for the kinds that never landed -- which points at
+# ordering, not at a size limit.
+#
+# Server-side apply keeps no such copy, so the cap stops applying. Scoped to
+# CustomResourceDefinition rather than the whole layer: SSA changes
+# field-ownership semantics, and there is no reason to take that on for the
+# Deployment and RBAC, which apply fine.
+#
+patches:
+  - target:
+      kind: CustomResourceDefinition
+    patch: |-
+      - op: add
+        path: /metadata/annotations
+        value:
+          argocd.argoproj.io/sync-options: ServerSideApply=true

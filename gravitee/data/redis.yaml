@@ -1,0 +1,24 @@
+# Standalone Redis for the APIM gateway's rate-limit counters, reconciled by
+# the OT redis-operator (platform/redis). No auth: in-cluster only.
+# The operator creates a Service named after the CR: `redis:6379`.
+apiVersion: redis.redis.opstreelabs.in/v1beta2
+kind: Redis
+metadata:
+  name: redis
+spec:
+  kubernetesConfig:
+    image: quay.io/opstree/redis:v7.2.7
+    imagePullPolicy: IfNotPresent
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 256Mi
+  storage:
+    volumeClaimTemplate:
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi

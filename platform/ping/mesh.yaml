@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: podinfo
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: podinfo
+spec:
+  hosts:
+    - ping.localhost
+  gateways:
+    - northsouth/northsouth
+  http:
+    - name: default
+      route:
+        - destination:
+            host: podinfo.ping.svc.cluster.local
+            port:
+              number: 9898

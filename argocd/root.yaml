@@ -1,0 +1,25 @@
+# The root of the app-of-apps. Applied once by `make bootstrap`; it syncs
+# argocd/apps, which declares every other Application.
+#
+# FORKED THIS REPO? Change repoURL here and in argocd/apps/*.yaml:
+#   make fork REPO=https://github.com/<you>/gravitee-kind.git
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/c5haw/gravitee-kind.git
+    targetRevision: main
+    path: argocd/apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
