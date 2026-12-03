@@ -1,26 +1,18 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: apim
+  name: gravitee-data
   namespace: argocd
   annotations:
-    argocd.argoproj.io/sync-wave: "2"
+    argocd.argoproj.io/sync-wave: "1"
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: default
-  # The chart from helm.gravitee.io, the values from this repo.
-  sources:
-    - repoURL: https://helm.gravitee.io
-      chart: apim
-      targetRevision: 4.14.2
-      helm:
-        releaseName: apim
-        valueFiles:
-          - $values/gravitee/values/apim.yaml
-    - repoURL: https://github.com/c5haw/gravitee-kind.git
-      targetRevision: main
-      ref: values
+  source:
+    repoURL: {{ .Values.repoURL }}
+    targetRevision: {{ .Values.targetRevision }}
+    path: gravitee/data
   destination:
     server: https://kubernetes.default.svc
     namespace: gravitee

@@ -1,0 +1,11 @@
+# Issues the gateway's serving certificate (routes/templates/certificate.yaml)
+# off the lab CA. The CA secret reaches this namespace through
+# kubernetes-replicator (see the replicate-to annotation in
+# ../istio-csr/certs.yaml).
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: northsouth-ca
+spec:
+  ca:
+    secretName: lab-ca

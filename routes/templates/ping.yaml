@@ -1,15 +1,12 @@
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: podinfo
----
+# ping.<domain> -> podinfo in the ambient-mesh namespace `ping` (platform/ping).
 apiVersion: networking.istio.io/v1
 kind: VirtualService
 metadata:
   name: podinfo
+  namespace: ping
 spec:
   hosts:
-    - ping.localhost
+    - ping.{{ .Values.domain }}
   gateways:
     - northsouth/northsouth
   http:

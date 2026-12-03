@@ -1,0 +1,2 @@
+# Set by the `routes` Application from the root's domain (see argocd/root.yaml).
+domain: localhost

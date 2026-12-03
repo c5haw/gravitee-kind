@@ -10,8 +10,8 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/c5haw/gravitee-kind.git
-    targetRevision: main
+    repoURL: {{ .Values.repoURL }}
+    targetRevision: {{ .Values.targetRevision }}
     path: gravitee/gko
   destination:
     server: https://kubernetes.default.svc

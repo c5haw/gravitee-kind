@@ -5,3 +5,5 @@ charts/
 *.key
 license*.txt
 .DS_Store
+# The DOMAIN last given to `make bootstrap`.
+.domain

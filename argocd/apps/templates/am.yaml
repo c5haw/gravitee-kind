@@ -18,8 +18,24 @@ spec:
         releaseName: am
         valueFiles:
           - $values/gravitee/values/am.yaml
-    - repoURL: https://github.com/c5haw/gravitee-kind.git
-      targetRevision: main
+        # Everything that carries a public hostname; the rest is in the file.
+        # Left empty, the chart derives https://<ingress host> from the
+        # disabled Ingress, which does not exist here.
+        valuesObject:
+          console:
+            ui:
+              url: http://am.{{ .Values.domain }}
+            api:
+              url: http://am.{{ .Values.domain }}/management
+          api:
+            # The issuer and every OAuth2/OIDC endpoint are built from this.
+            gateway:
+              url: http://auth.{{ .Values.domain }}
+          ui:
+            # Absolute, so the console works whichever host it is opened on.
+            baseURL: http://am.{{ .Values.domain }}/management
+    - repoURL: {{ .Values.repoURL }}
+      targetRevision: {{ .Values.targetRevision }}
       ref: values
   destination:
     server: https://kubernetes.default.svc

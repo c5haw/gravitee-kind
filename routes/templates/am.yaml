@@ -5,7 +5,7 @@ metadata:
   namespace: gravitee
 spec:
   hosts:
-    - am.localhost
+    - am.{{ .Values.domain }}
   gateways:
     - northsouth/northsouth
   http:
@@ -27,7 +27,7 @@ spec:
 ---
 # The AM gateway on its own host, at the root. It has no context-path setting,
 # so serving it under a path prefix would break every URL it generates.
-# Matches api.gateway.url in gravitee/values/am.yaml.
+# Matches api.gateway.url in argocd/apps/templates/am.yaml.
 apiVersion: networking.istio.io/v1
 kind: VirtualService
 metadata:
@@ -35,7 +35,7 @@ metadata:
   namespace: gravitee
 spec:
   hosts:
-    - auth.localhost
+    - auth.{{ .Values.domain }}
   gateways:
     - northsouth/northsouth
   http:

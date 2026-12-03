@@ -1,0 +1,23 @@
+# Serving certificate for the gateway's HTTPS server, issued off the lab CA by
+# the Issuer in platform/gateway. Pointing credentialName straight at the CA
+# certificate does not work in a browser.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: northsouth-tls
+  namespace: northsouth
+spec:
+  secretName: northsouth-tls
+  commonName: {{ .Values.domain }}
+  dnsNames:
+    - {{ .Values.domain | quote }}
+    - "*.{{ .Values.domain }}"
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  usages:
+    - server auth
+  issuerRef:
+    name: northsouth-ca
+    kind: Issuer
+    group: cert-manager.io

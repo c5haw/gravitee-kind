@@ -2,6 +2,7 @@
 # Istio, deployed by Argo CD from this repo.
 #
 #   make up                          cluster + Argo CD + everything, then verify
+#   make up DOMAIN=gravitee.test     the same, under your own domain (dnsmasq)
 #   make license LICENSE_FILE=...    install a Gravitee licence (needed for AE)
 #   make help                        every target
 
@@ -11,6 +12,14 @@ CONTEXT      := kind-$(CLUSTER)
 KUBECTL      := kubectl --context $(CONTEXT)
 REPO_URL     := https://github.com/c5haw/gravitee-kind.git
 
+# Every hostname is <name>.$(DOMAIN). Given on the command line, it is passed to
+# Argo CD by `make bootstrap` and remembered in .domain for later targets.
+# Only a command-line value counts: a DOMAIN in your shell's environment is
+# ignored, because the name is too common to trust.
+ifneq ($(origin DOMAIN),command line)
+DOMAIN := $(or $(shell cat .domain 2>/dev/null),localhost)
+endif
+
 .DEFAULT_GOAL := help
 
 .PHONY: help
@@ -18,7 +27,7 @@ help: ## list targets
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
 
 .PHONY: up
-up: cluster argocd bootstrap wait ## everything: cluster, Argo CD, platform, Gravitee, smoke tests
+up: cluster argocd bootstrap dns wait ## everything: cluster, Argo CD, platform, Gravitee, DNS, smoke tests
 
 .PHONY: preflight
 preflight:
@@ -42,9 +51,11 @@ argocd: ## 2a. install Argo CD into the cluster
 	$(KUBECTL) -n argocd rollout status deploy/argocd-repo-server --timeout=600s
 
 .PHONY: bootstrap
-bootstrap: ## 2b. hand the cluster to Argo CD (the root Application)
-	$(KUBECTL) apply -f argocd/root.yaml
-	@echo "watch: kubectl -n argocd get applications -w"
+bootstrap: ## 2b. hand the cluster to Argo CD (the root Application), under DOMAIN
+	@scripts/dns.sh valid $(DOMAIN)
+	sed 's/^\( *domain:\) .*/\1 $(DOMAIN)/' argocd/root.yaml | $(KUBECTL) apply -f -
+	@echo $(DOMAIN) > .domain
+	@echo "domain: $(DOMAIN)    watch: kubectl -n argocd get applications -w"
 
 .PHONY: license
 license: ## install a Gravitee licence: make license LICENSE_FILE=/path/to/license.key
@@ -59,7 +70,19 @@ license: ## install a Gravitee licence: make license LICENSE_FILE=/path/to/licen
 .PHONY: wait
 wait: ## wait for every Application to be Synced/Healthy, then smoke-test
 	@kubectl config use-context $(CONTEXT) >/dev/null
-	@scripts/wait.sh
+	@DOMAIN=$(DOMAIN) scripts/wait.sh
+
+.PHONY: dns
+dns: ## resolve *.DOMAIN to 127.0.0.1 (dnsmasq on macOS, /etc/hosts on Linux; sudo)
+	@scripts/dns.sh set $(DOMAIN)
+
+.PHONY: dns-unset
+dns-unset: ## undo `make dns`
+	@scripts/dns.sh unset $(DOMAIN)
+
+.PHONY: dns-status
+dns-status: ## what is configured for DOMAIN, and what resolves
+	@scripts/dns.sh status $(DOMAIN)
 
 .PHONY: status
 status: ## Argo CD Applications and Gravitee pods
@@ -68,18 +91,19 @@ status: ## Argo CD Applications and Gravitee pods
 
 .PHONY: ping
 ping: ## 3. north-south smoke test, direct and through the APIM gateway
-	curl -fsS http://ping.localhost/ && echo
-	curl -fsS http://gateway.localhost/ping && echo
+	curl -fsS http://ping.$(DOMAIN)/ && echo
+	curl -fsS http://gateway.$(DOMAIN)/ping && echo
 
 .PHONY: urls
 urls: ## where everything is, and the default logins
-	@echo "  Argo CD        http://argocd.localhost/          admin / make argocd-password"
-	@echo "  APIM console   http://apim.localhost/console/    admin / admin"
-	@echo "  APIM portal    http://apim.localhost/portal-ui/"
-	@echo "  APIM gateway   http://gateway.localhost/         try /ping"
-	@echo "  AM console     http://am.localhost/              admin / adminadmin"
-	@echo "  AM gateway     http://auth.localhost/"
-	@echo "  ping           http://ping.localhost/"
+	@printf '  %-14s %-36s %s\n' \
+	  "Argo CD"      "http://argocd.$(DOMAIN)/"         "admin / make argocd-password" \
+	  "APIM console" "http://apim.$(DOMAIN)/console/"   "admin / admin" \
+	  "APIM portal"  "http://apim.$(DOMAIN)/portal-ui/" "" \
+	  "APIM gateway" "http://gateway.$(DOMAIN)/"        "try /ping" \
+	  "AM console"   "http://am.$(DOMAIN)/"             "admin / adminadmin" \
+	  "AM gateway"   "http://auth.$(DOMAIN)/"           "" \
+	  "ping"         "http://ping.$(DOMAIN)/"           ""
 
 .PHONY: argocd-password
 argocd-password: ## print Argo CD's initial admin password
@@ -87,8 +111,10 @@ argocd-password: ## print Argo CD's initial admin password
 
 .PHONY: validate
 validate: ## render every layer and chart locally (needs kustomize and helm)
-	@set -e; for d in platform gravitee/data gravitee/routes gravitee/gko argocd/apps argocd/install; do \
+	@set -e; for d in platform gravitee/data gravitee/gko argocd/install; do \
 	  kustomize build --enable-helm $$d >/dev/null && echo "  ok  $$d"; done
+	@set -e; for c in argocd/apps routes; do for d in localhost gravitee.test; do \
+	  helm template x $$c --set domain=$$d >/dev/null && echo "  ok  $$c (domain $$d)"; done; done
 	@set -e; for a in apim:4.14.2 am:4.14.0 ae:3.0.4; do n=$${a%%:*}; v=$${a#*:}; \
 	  helm template $$n $$n --repo https://helm.gravitee.io --version $$v -n gravitee \
 	    -f gravitee/values/$$n.yaml >/dev/null && echo "  ok  $$n $$v"; done
@@ -101,5 +127,5 @@ fork: ## point Argo CD at your fork: make fork REPO=https://github.com/you/gravi
 	@echo "repoURL is now $(REPO). Delete the *.orig backups, commit and push, then 'make bootstrap'."
 
 .PHONY: down
-down: ## delete the cluster
+down: ## delete the cluster (DNS settings stay: make dns-unset)
 	kind delete cluster --name $(CLUSTER)

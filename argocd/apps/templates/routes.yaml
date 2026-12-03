@@ -1,26 +1,24 @@
+# Every public hostname: the north-south Gateway, its TLS certificate and the
+# VirtualServices for ping, APIM, AM and Argo CD. Wave 1, so ping is reachable
+# as soon as the platform is up, without waiting for Gravitee.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: ae
+  name: routes
   namespace: argocd
   annotations:
-    argocd.argoproj.io/sync-wave: "4"
+    argocd.argoproj.io/sync-wave: "1"
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: default
-  # The chart from helm.gravitee.io, the values from this repo.
-  sources:
-    - repoURL: https://helm.gravitee.io
-      chart: ae
-      targetRevision: 3.0.4
-      helm:
-        releaseName: ae
-        valueFiles:
-          - $values/gravitee/values/ae.yaml
-    - repoURL: https://github.com/c5haw/gravitee-kind.git
-      targetRevision: main
-      ref: values
+  source:
+    repoURL: {{ .Values.repoURL }}
+    targetRevision: {{ .Values.targetRevision }}
+    path: routes
+    helm:
+      valuesObject:
+        domain: {{ .Values.domain }}
   destination:
     server: https://kubernetes.default.svc
     namespace: gravitee

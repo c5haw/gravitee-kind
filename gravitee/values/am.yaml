@@ -1,10 +1,10 @@
 # Gravitee Access Management 4.14 -- chart graviteeio/am, release `am`,
 # namespace `gravitee`. Reached through the Istio ingress gateway
-# (gravitee/routes); the chart's own Ingress is off.
+# (routes/); the chart's own Ingress is off.
 #
-#   http://am.localhost/            Console UI       (admin / adminadmin)
-#   http://am.localhost/management  Management API
-#   http://auth.localhost/          AM gateway (OAuth2 / OIDC endpoints)
+# Every value that carries a public hostname (console.*.url,
+# api.gateway.url, ui.baseURL) is set from the domain in
+# argocd/apps/templates/am.yaml, not here.
 
 # Shared MongoDB from gravitee/data. LOCAL-ONLY password, see mongodb.yaml.
 mongo:
@@ -12,14 +12,6 @@ mongo:
 
 management:
   type: mongodb
-
-# Public URLs. Left empty the chart derives https://<ingress host> from the
-# disabled Ingress, which is wrong here.
-console:
-  ui:
-    url: http://am.localhost
-  api:
-    url: http://am.localhost/management
 
 # Alert Engine (gravitee/values/ae.yaml). Needs the licence -- see README.
 alerts:
@@ -34,11 +26,6 @@ alerts:
 api:
   enabled: true
   replicaCount: 1
-  # The AM gateway's public URL -- the issuer and every OAuth2/OIDC endpoint
-  # the console shows are built from it. Left unset, the chart derives
-  # https://<gateway ingress host>/auth, which does not exist here.
-  gateway:
-    url: http://auth.localhost
   ingress:
     enabled: false
   autoscaling:
@@ -88,8 +75,6 @@ gateway:
 ui:
   enabled: true
   replicaCount: 1
-  # Absolute, so the console works whichever host it is opened on.
-  baseURL: http://am.localhost/management
   ingress:
     enabled: false
   autoscaling:

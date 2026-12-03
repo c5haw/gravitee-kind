@@ -3,7 +3,7 @@ kind: Kustomization
 
 # podinfo, as a smoke test for north-south traffic: host -> kind port map ->
 # Istio ingress gateway -> pod in the ambient-mesh namespace `ping`.
-#   curl http://ping.localhost/
+#   curl http://ping.localhost/     (the route is in routes/templates/ping.yaml)
 namespace: ping
 
 commonAnnotations:
@@ -11,7 +11,7 @@ commonAnnotations:
 
 resources:
   - https://github.com/stefanprodan/podinfo//kustomize?ref=6.17.0
-  - mesh.yaml
+  - serviceaccount.yaml
 
 patches:
   - target:

@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Wait for every Argo CD Application to be Synced/Healthy, then smoke-test.
 # `ae` is not waited for when no licence secret exists -- it cannot start.
+# DOMAIN is the one passed to `make bootstrap` (default: localhost).
 set -euo pipefail
+
+d="${DOMAIN:-localhost}"
 
 timeout_s="${WAIT_TIMEOUT:-2400}"
 deadline=$((SECONDS + timeout_s))
@@ -18,7 +21,7 @@ while :; do
     2>/dev/null | grep -Ev "$skip " || true)
   total=$(printf '%s\n' "$states" | grep -c . || true)
   ready=$(printf '%s\n' "$states" | grep -c ' Synced/Healthy$' || true)
-  # root + platform + data + apim + am + routes + gko = 7 without ae
+  # root + platform + routes + data + apim + am + gko = 7 without ae
   if [ "$total" -ge 7 ] && [ "$ready" = "$total" ]; then
     echo "all $total Applications Synced/Healthy (${SECONDS}s)"
     break
@@ -52,13 +55,13 @@ check() {
     failed=1
   fi
 }
-check strict "ping via Istio ingress gateway"   http://ping.localhost/
-check strict "ping via APIM gateway (GKO API)"  http://gateway.localhost/ping
-check reach  "APIM console"                     http://apim.localhost/console/
-check reach  "APIM management API"              http://apim.localhost/management/
-check reach  "APIM developer portal"            http://apim.localhost/portal-ui/
-check reach  "AM console"                       http://am.localhost/
-check reach  "AM management API"                http://am.localhost/management/
-check reach  "AM gateway"                       http://auth.localhost/
-check reach  "Argo CD"                          http://argocd.localhost/
+check strict "ping via Istio ingress gateway"   http://ping.$d/
+check strict "ping via APIM gateway (GKO API)"  http://gateway.$d/ping
+check reach  "APIM console"                     http://apim.$d/console/
+check reach  "APIM management API"              http://apim.$d/management/
+check reach  "APIM developer portal"            http://apim.$d/portal-ui/
+check reach  "AM console"                       http://am.$d/
+check reach  "AM management API"                http://am.$d/management/
+check reach  "AM gateway"                       http://auth.$d/
+check reach  "Argo CD"                          http://argocd.$d/
 exit "$failed"

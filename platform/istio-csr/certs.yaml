@@ -17,8 +17,6 @@ spec:
   isCA: true
   commonName: gravitee-kind lab CA
   dnsNames:
-    - localhost
-    - "*.localhost"
     - cluster.local
   secretName: lab-ca
   secretTemplate:

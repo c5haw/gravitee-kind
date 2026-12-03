@@ -1,0 +1,7 @@
+# The root Application (argocd/root.yaml) overrides `domain`; `make bootstrap`
+# sets it from DOMAIN. Every public hostname is <name>.<domain>.
+domain: localhost
+
+# FORKED THIS REPO? `make fork REPO=...` rewrites repoURL here and in root.yaml.
+repoURL: https://github.com/c5haw/gravitee-kind.git
+targetRevision: main

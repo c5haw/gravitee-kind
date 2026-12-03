@@ -5,7 +5,7 @@ metadata:
   namespace: gravitee
 spec:
   hosts:
-    - apim.localhost
+    - apim.{{ .Values.domain }}
   gateways:
     - northsouth/northsouth
   http:
@@ -63,7 +63,7 @@ metadata:
   namespace: gravitee
 spec:
   hosts:
-    - gateway.localhost
+    - gateway.{{ .Values.domain }}
   gateways:
     - northsouth/northsouth
   http:

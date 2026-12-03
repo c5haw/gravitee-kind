@@ -1,0 +1,63 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: apim
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  # The chart from helm.gravitee.io, the values from this repo.
+  sources:
+    - repoURL: https://helm.gravitee.io
+      chart: apim
+      targetRevision: 4.14.2
+      helm:
+        releaseName: apim
+        valueFiles:
+          - $values/gravitee/values/apim.yaml
+        # Everything that carries a public hostname; the rest is in the file.
+        # api.env is a list, which Helm replaces rather than merges, so all of
+        # it lives here.
+        valuesObject:
+          installation:
+            api:
+              url: http://apim.{{ .Values.domain }}
+            standalone:
+              console:
+                urls:
+                  - orgId: DEFAULT
+                    url: http://apim.{{ .Values.domain }}/console
+              portal:
+                urls:
+                  - envId: DEFAULT
+                    url: http://apim.{{ .Values.domain }}/portal-ui
+          api:
+            portalURL: http://apim.{{ .Values.domain }}/portal-ui
+            env:
+              # Plain HTTP on :80; a Secure cookie would never be sent back.
+              - name: gravitee_jwt_cookie-secure
+                value: "false"
+              # What the console shows as the gateway entrypoint of every API.
+              - name: gravitee_portal_entrypoint
+                value: http://gateway.{{ .Values.domain }}
+    - repoURL: {{ .Values.repoURL }}
+      targetRevision: {{ .Values.targetRevision }}
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: gravitee
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

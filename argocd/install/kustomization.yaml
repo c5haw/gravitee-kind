@@ -19,7 +19,7 @@ configMapGenerator:
   - name: argocd-cmd-params-cm
     behavior: merge
     literals:
-      # Plain HTTP behind the Istio gateway (http://argocd.localhost).
+      # Plain HTTP behind the Istio gateway (http://argocd.<domain>).
       - server.insecure=true
   - name: argocd-cm
     behavior: merge

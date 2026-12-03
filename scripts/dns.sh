@@ -1,0 +1,298 @@
+#!/usr/bin/env bash
+# Resolve <domain> and every host under it to 127.0.0.1, where kind publishes
+# the Istio ingress gateway. Run through make:
+#
+#   make dns          scripts/dns.sh set    <domain>
+#   make dns-unset    scripts/dns.sh unset  <domain>
+#   make dns-status   scripts/dns.sh status <domain>
+#
+# macOS: dnsmasq (Homebrew) answers for the domain, and /etc/resolver/<domain>
+#   sends that domain's lookups -- and nothing else -- to it. Ported from
+#   geobee-io/toolbox (bin/lib/dns.sh).
+# Linux: a marked block of the cluster's hostnames in /etc/hosts. That is not
+#   a wildcard: a hostname added to routes/ must be added to HOSTS below too.
+#
+# `localhost` needs nothing on macOS: the system resolver, curl and browsers
+# already send *.localhost to loopback. An /etc/resolver/localhost file would
+# hand that built-in behaviour to a daemon that can be stopped, so `set` does
+# nothing there.
+set -euo pipefail
+
+# The cluster's hostnames, for /etc/hosts and the checks. Keep in step with
+# routes/templates.
+HOSTS=(ping apim am auth gateway argocd)
+MARK="gravitee-kind dns"
+
+die() { echo "error: $*" >&2; exit 1; }
+begin() { echo "# >>> $MARK $1"; }
+end() { echo "# <<< $MARK $1"; }
+
+usage() {
+  cat <<'EOF'
+scripts/dns.sh <set|unset|status> <domain>
+
+  set     point <domain> and everything under it at 127.0.0.1
+  unset   remove it again
+  status  what is configured and what resolves
+
+Needs sudo: /etc/resolver and dnsmasq (port 53) on macOS, /etc/hosts on Linux.
+EOF
+}
+
+valid_domain() {
+  local d="$1"
+  [[ "$d" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$ ]] \
+    || die "'$d' is not a lowercase DNS name"
+  # macOS hands .local to multicast DNS (Bonjour) before any resolver file.
+  [[ "$d" == local || "$d" == *.local ]] \
+    && die "'.local' belongs to multicast DNS and will not resolve reliably -- use a .test domain"
+  return 0
+}
+
+# Print a file without the block this script wrote for one domain.
+strip_block() {
+  local file="$1" domain="$2"
+  [ -f "$file" ] || return 0
+  awk -v b="$(begin "$domain")" -v e="$(end "$domain")" '
+    $0 == b { skip = 1; next }
+    $0 == e { skip = 0; next }
+    !skip   { print }
+  ' "$file"
+}
+
+# Write a file, with sudo only when it is not already writable. The Homebrew
+# prefix is user-owned on most Macs; prompting for a password that is not
+# needed is its own kind of wrong.
+write() {
+  local path="$1" content="$2"
+  if [ -w "$path" ] || { [ ! -e "$path" ] && [ -w "$(dirname "$path")" ]; }; then
+    printf '%s\n' "$content" >"$path"
+  else
+    printf '%s\n' "$content" | sudo tee "$path" >/dev/null
+  fi
+}
+
+# Ask once, up front. Otherwise sudo prompts partway through -- or, where it
+# cannot prompt, the first sudo call fails and `set -e` aborts with no output,
+# which looks exactly like having done nothing.
+need_sudo() {
+  sudo -n true 2>/dev/null && return 0
+  echo "$1 needs root. You will be asked for your password." >&2
+  sudo -v || die "sudo is required"
+}
+
+gateway_check() {
+  if (exec 3<>/dev/tcp/127.0.0.1/80) 2>/dev/null; then
+    echo "gateway    127.0.0.1:80 open"
+  else
+    echo "gateway    127.0.0.1:80 closed -- is the cluster up? (make cluster)"
+  fi
+}
+
+# ---------------------------------------------------------------- macOS ----
+
+mac_conf() { echo "${DNSMASQ_CONF:-$(brew --prefix)/etc/dnsmasq.conf}"; }
+mac_resolver() { echo "${RESOLVER_DIR:-/etc/resolver}/$1"; }
+
+# macOS caches aggressively. Without this the change is real but invisible.
+mac_flush() {
+  sudo dscacheutil -flushcache 2>/dev/null || true
+  sudo killall -HUP mDNSResponder 2>/dev/null || true
+}
+
+# `dig` is deliberately NOT used. It queries a nameserver directly and ignores
+# /etc/resolver, so it fails while every application resolves fine -- the most
+# common reason people conclude this setup is broken.
+mac_check() {
+  local domain="$1" probe out v4 v6
+  probe="probe.$domain"
+  out="$(dscacheutil -q host -a name "$probe" 2>/dev/null || true)"
+  v4="$(awk '/^ip_address:/ { print $2; exit }' <<<"$out")"
+  v6="$(awk '/^ipv6_address:/ { print $2; exit }' <<<"$out")"
+  if [ "$v4" = 127.0.0.1 ] && [ -z "$v6" ]; then
+    echo "ok         $probe -> 127.0.0.1 (wildcard is live, IPv4 only)"
+  elif [ "$v4" = 127.0.0.1 ]; then
+    echo "ok         $probe -> 127.0.0.1, but also $v6 -- clients that prefer IPv6 may miss the gateway"
+  else
+    echo "FAIL       $probe -> ${v4:-nothing}"
+    echo "           is dnsmasq running? sudo brew services restart dnsmasq"
+    return 1
+  fi
+}
+
+mac_set() {
+  local domain="$1" conf body listen=""
+  if [ "$domain" = localhost ]; then
+    echo "*.localhost already resolves to loopback on macOS -- nothing to do."
+    echo "Use a domain of your own for dnsmasq: make up DOMAIN=gravitee.test"
+    return 0
+  fi
+  command -v brew >/dev/null || die "Homebrew is required (https://brew.sh)"
+  need_sudo "dnsmasq (port 53) and /etc/resolver"
+  conf="$(mac_conf)"
+
+  command -v dnsmasq >/dev/null 2>&1 || [ -x "$(brew --prefix)/sbin/dnsmasq" ] \
+    || { echo "installing dnsmasq"; brew install dnsmasq; }
+
+  # Idempotent: drop any block written for this domain, then add one.
+  body="$(strip_block "$conf" "$domain")"
+
+  # Out of the box dnsmasq listens on every interface: an open resolver on
+  # whatever network the laptop joins. Pin it to loopback, unless the file
+  # already says where to listen. Never removed by `unset` -- it stays safe.
+  grep -q '^listen-address=' <<<"$body" || listen="
+$(begin listen)
+listen-address=127.0.0.1
+$(end listen)"
+
+  # local= : never forward this domain upstream. AAAA then gets an empty
+  # answer, so clients use 127.0.0.1 -- kind publishes the gateway on IPv4
+  # only, and Node, for one, tries ::1 first when it is offered.
+  write "$conf" "$body$listen
+$(begin "$domain")
+local=/$domain/
+address=/$domain/127.0.0.1
+$(end "$domain")"
+
+  sudo mkdir -p "$(dirname "$(mac_resolver "$domain")")"
+  write "$(mac_resolver "$domain")" "nameserver 127.0.0.1"
+
+  # dnsmasq binds :53, so it runs as root. `restart`, not `start`: start on a
+  # running service is a no-op that leaves the OLD config loaded.
+  sudo brew services restart dnsmasq >/dev/null 2>&1 \
+    || die "could not start dnsmasq -- try: sudo brew services restart dnsmasq"
+  mac_flush
+
+  echo "$domain and everything under it -> 127.0.0.1"
+  echo "  conf      $conf"
+  echo "  resolver  $(mac_resolver "$domain")"
+  # dnsmasq needs a moment after a restart.
+  local i
+  for i in 1 2 3 4 5; do mac_check "$domain" >/dev/null 2>&1 && break; sleep 1; done
+  mac_check "$domain"
+}
+
+mac_unset() {
+  local domain="$1" conf
+  [ "$domain" = localhost ] && { echo "nothing configured for localhost on macOS."; return 0; }
+  command -v brew >/dev/null || die "Homebrew is required (https://brew.sh)"
+  need_sudo "/etc/resolver"
+  conf="$(mac_conf)"
+  [ -f "$conf" ] && write "$conf" "$(strip_block "$conf" "$domain")"
+  sudo rm -f "$(mac_resolver "$domain")"
+  sudo brew services restart dnsmasq >/dev/null 2>&1 || true
+  mac_flush
+  echo "$domain no longer resolves to 127.0.0.1."
+  echo "dnsmasq is left running on 127.0.0.1 -- it may serve other domains."
+  echo "Stop it with: sudo brew services stop dnsmasq"
+}
+
+mac_status() {
+  local domain="$1" conf
+  echo "domain     $domain"
+  if [ "$domain" = localhost ]; then
+    echo "dnsmasq    not needed: macOS resolves *.localhost itself"
+  else
+    conf="$(mac_conf)"
+    if pgrep -x dnsmasq >/dev/null; then echo "dnsmasq    running"; else echo "dnsmasq    NOT running -- make dns"; fi
+    if grep -qx "address=/$domain/127.0.0.1" "$conf" 2>/dev/null; then
+      echo "conf       address=/$domain/127.0.0.1"
+    else
+      echo "conf       no entry in $conf -- make dns"
+    fi
+    if [ -f "$(mac_resolver "$domain")" ]; then
+      echo "resolver   $(mac_resolver "$domain")"
+    else
+      echo "resolver   missing -- make dns"
+    fi
+  fi
+  gateway_check
+  mac_check "$domain"
+}
+
+# ---------------------------------------------------------------- Linux ----
+
+hosts_file() { echo "${HOSTS_FILE:-/etc/hosts}"; }
+
+linux_names() {
+  local domain="$1" h names=""
+  # The bare `localhost` is already in every /etc/hosts.
+  [ "$domain" = localhost ] || names="$domain"
+  for h in "${HOSTS[@]}"; do names="$names $h.$domain"; done
+  echo "${names# }"
+}
+
+linux_check() {
+  local domain="$1" h ip rc=0
+  for h in "${HOSTS[@]}"; do
+    ip="$(getent ahostsv4 "$h.$domain" 2>/dev/null | awk 'NR == 1 { print $1 }')"
+    if [ "$ip" = 127.0.0.1 ]; then
+      echo "ok         $h.$domain -> 127.0.0.1"
+    else
+      echo "FAIL       $h.$domain -> ${ip:-nothing}"
+      rc=1
+    fi
+  done
+  return "$rc"
+}
+
+linux_set() {
+  local domain="$1" file body
+  file="$(hosts_file)"
+  # systemd-resolved, for one, already answers *.localhost.
+  if linux_check "$domain" >/dev/null 2>&1; then
+    echo "every $domain hostname already resolves to 127.0.0.1 -- nothing to do."
+    return 0
+  fi
+  [ -w "$file" ] || need_sudo "$file"
+  body="$(strip_block "$file" "$domain")"
+  write "$file" "$body
+$(begin "$domain")
+127.0.0.1 $(linux_names "$domain")
+$(end "$domain")"
+  echo "$(linux_names "$domain") -> 127.0.0.1 in $file"
+  linux_check "$domain"
+}
+
+linux_unset() {
+  local domain="$1" file
+  file="$(hosts_file)"
+  [ -w "$file" ] || need_sudo "$file"
+  write "$file" "$(strip_block "$file" "$domain")"
+  echo "removed the $domain block from $file"
+}
+
+linux_status() {
+  local domain="$1" file
+  file="$(hosts_file)"
+  echo "domain     $domain"
+  if grep -qxF "$(begin "$domain")" "$file" 2>/dev/null; then
+    echo "hosts      block present in $file"
+  else
+    echo "hosts      no block in $file -- make dns"
+  fi
+  gateway_check
+  linux_check "$domain"
+}
+
+# ----------------------------------------------------------------- main ----
+
+main() {
+  local cmd="${1:-}" domain="${2:-}" os
+  case "$cmd" in
+    set | unset | status | valid) ;;
+    '' | help | -h | --help) usage; return 0 ;;
+    *) usage >&2; die "unknown command '$cmd'" ;;
+  esac
+  [ -n "$domain" ] || { usage >&2; die "no domain given"; }
+  valid_domain "$domain"
+  [ "$cmd" = valid ] && return 0
+  os="$(uname -s)"
+  case "$os" in
+    Darwin) "mac_$cmd" "$domain" ;;
+    Linux) "linux_$cmd" "$domain" ;;
+    *) die "unsupported OS '$os': point $domain and *.$domain at 127.0.0.1 by hand" ;;
+  esac
+}
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then main "$@"; fi

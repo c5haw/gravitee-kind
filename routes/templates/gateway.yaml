@@ -1,14 +1,14 @@
 # The north-south entry point. Every VirtualService that should be reachable
 # from the host names `northsouth/northsouth` in its gateways list.
 #
-# *.localhost resolves to 127.0.0.1 without /etc/hosts edits in curl, Chrome,
-# Firefox and the macOS resolver. The bare `localhost` cannot be listed:
-# Istio rejects hosts that are not fully qualified. A single-label wildcard: it matches
-# apim.localhost but NOT a.b.localhost, so keep hostnames flat.
+# A single-label wildcard: it matches apim.<domain> but NOT a.b.<domain>, so
+# keep hostnames flat. The apex cannot be listed when the domain is
+# `localhost`: Istio rejects hosts that are not fully qualified.
 apiVersion: networking.istio.io/v1
 kind: Gateway
 metadata:
   name: northsouth
+  namespace: northsouth
 spec:
   selector:
     istio: gateway
@@ -18,13 +18,13 @@ spec:
         name: http
         protocol: HTTP
       hosts:
-        - "*/*.localhost"
+        - "*/*.{{ .Values.domain }}"
     - port:
         number: 443
         name: https
         protocol: HTTPS
       hosts:
-        - "*/*.localhost"
+        - "*/*.{{ .Values.domain }}"
       tls:
         # SIMPLE, not MUTUAL: MUTUAL demands a client certificate, which no
         # browser presents.

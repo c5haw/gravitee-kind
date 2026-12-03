@@ -1,0 +1,5 @@
+apiVersion: v2
+name: routes
+description: The north-south Gateway, its certificate and every public hostname.
+type: application
+version: 0.1.0
