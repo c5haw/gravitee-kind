@@ -33,6 +33,8 @@ host :80 ──► kind worker ──► Istio ingress gateway (northsouth)
 - `kind`, `kubectl` and `curl`. `kustomize` and `helm` only for `make validate`.
   Versions are pinned in [`.tool-versions`](.tool-versions) (`asdf install`).
 - **Host port 80** free (and 8443 for HTTPS).
+- For a [custom domain](#your-own-domain) on macOS: **Homebrew**, **sudo**,
+  and port **53** on 127.0.0.1 free for dnsmasq.
 - A **Gravitee licence** for Alert Engine and the enterprise features of APIM
   and AM. Everything else runs without one.
 
@@ -48,9 +50,14 @@ git clone https://github.com/c5haw/gravitee-kind.git && cd gravitee-kind
 make up
 ```
 
-`make up` runs steps 1, 2 and 4 below, `make dns`, and then the smoke tests in step 3. A
-cold first run takes **20–30 minutes**, almost all of it pulling images. The
-steps are listed separately so you can run them one at a time or debug one.
+`make up` runs steps 1, 2 and 4 below, then `make dns`, then the smoke tests
+in step 3. A cold first run takes **20–30 minutes**, almost all of it pulling
+images. The steps are listed separately so you can run them one at a time or
+debug one.
+
+With a [custom domain](#your-own-domain), `make dns` asks for your sudo
+password a minute or two in, right after `make bootstrap`. Stay at the
+terminal until it has.
 
 ### 1. Create the kind cluster
 
@@ -112,6 +119,9 @@ make wait        # blocks until Synced/Healthy, then runs the smoke tests
 
 ### 3. North-south traffic: the ping endpoint
 
+The examples from here on use the default domain. With a custom one, replace
+`localhost` with it; `make urls` prints the URLs for yours.
+
 ```bash
 curl http://ping.localhost/
 ```
@@ -163,25 +173,31 @@ make up DOMAIN=gravitee.test
 
 Every hostname moves to `<name>.gravitee.test`: the Istio routes, the
 gateway certificate, and the URLs that APIM and AM put in links, redirects
-and the OIDC issuer. Use your own domain when `.localhost` gets in the way:
-browsers treat it as a special case, and an OAuth client or a cookie that
-works there can fail on a real hostname.
+and the OIDC issuer. Browsers and some clients treat `.localhost` as a
+special case, so a cookie, redirect or OAuth flow can behave differently
+there than on an ordinary hostname. A custom domain removes that difference.
 
-`make bootstrap` passes the domain to Argo CD and writes it to `.domain`, so
-later targets (`make urls`, `make ping`, `make dns`) use it without being
-told again. To switch, run `make bootstrap DOMAIN=...`. Argo CD re-renders
-every hostname in place. To go back, run `make bootstrap DOMAIN=localhost`.
+`make bootstrap` passes the domain to Argo CD and writes it to `.domain`.
+Later targets (`make wait`, `make urls`, `make ping` and the `dns` targets)
+read it from there, so you give `DOMAIN=` once. Only a `DOMAIN=` typed on
+the `make` command line counts; a `DOMAIN` variable in your shell is ignored.
 
 `make up` then runs `make dns`, which needs sudo:
 
 | | What `make dns` does |
 |---|---|
-| macOS | Installs **dnsmasq** with Homebrew. It answers `<domain>` and everything under it with 127.0.0.1, and `/etc/resolver/<domain>` sends only that domain's lookups to it. dnsmasq listens on 127.0.0.1 only and answers IPv4 only, because kind publishes the gateway on IPv4. |
-| Linux | Adds a marked block of the cluster's hostnames to `/etc/hosts`. |
+| macOS | Installs **dnsmasq** with Homebrew if it is missing. dnsmasq answers `<domain>` and everything under it with 127.0.0.1. `/etc/resolver/<domain>` sends only that domain's lookups to it. It answers IPv4 only, because kind publishes the gateway on IPv4. It listens on 127.0.0.1 only, unless your `dnsmasq.conf` already sets `listen-address`. For `localhost` it does nothing, because macOS already resolves it. |
+| Linux | Adds a marked block of the cluster's hostnames to `/etc/hosts`, unless they already resolve. |
 
-`make dns-status` shows what is configured and what resolves. `make
-dns-unset` removes it again. `make down` leaves DNS alone, so run
-`make dns-unset` yourself when you are finished with the domain.
+The configuration it writes is marked `# >>> gravitee-kind dns <domain>`.
+Running `make dns` again rewrites that block, so it is safe to repeat.
+
+| To | Run |
+|---|---|
+| Check DNS | `make dns-status` |
+| Remove it | `make dns-unset`. `make down` leaves DNS in place, so run this yourself when you are done. dnsmasq keeps running for any other domains it serves; stop it with `sudo brew services stop dnsmasq`. |
+| Switch domain | `make dns-unset`, then `make bootstrap DOMAIN=new.test`, then `make dns`. Argo CD re-renders every hostname in place. `bootstrap` does not touch DNS, and the unset must run first, while `.domain` still names the old domain. |
+| Go back to `localhost` | `make dns-unset`, then `make bootstrap DOMAIN=localhost`. |
 
 Pick a name under **`.test`**: it is reserved for exactly this and never
 exists on the internet. Avoid these:
@@ -272,13 +288,19 @@ so the short name resolves to the wrong kind. Use
 Otherwise it watches only its own namespace and ignores the custom resources
 everywhere else.
 
+**A custom domain resolves in curl but not in the browser, or not at all on a
+VPN.** Anything that does its own DNS bypasses `/etc/resolver`. That
+includes a browser's secure DNS (DNS over HTTPS) and some VPN or Zero
+Trust clients. Turn off secure DNS for the browser, or exclude the domain
+in the VPN client's local-domain settings. `make dns-status` tests the
+system resolver, which is what curl uses.
+
 **`dig` says the custom domain does not exist, but `make dns-status` says ok.**
 `dig` asks a nameserver directly and ignores `/etc/resolver`. Test with
 `curl` or `dscacheutil -q host -a name ping.<domain>` instead.
 
-**The browser cannot reach a custom domain that curl reaches.** Browsers
-upgrade some names to `https://` on port 443, which nothing listens on. The
-gateway serves HTTPS on **8443**. Type `http://` explicitly, or use
+**The browser opens `https://` on port 443 and fails.** Nothing listens on
+443; the gateway serves HTTPS on **8443**. Type `http://` explicitly, or use
 `https://<host>:8443/`.
 
 **Pods Pending, or JVMs OOMKilled.** Docker is short of memory. See

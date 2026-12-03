@@ -123,8 +123,7 @@ mac_check() {
 mac_set() {
   local domain="$1" conf body listen=""
   if [ "$domain" = localhost ]; then
-    echo "*.localhost already resolves to loopback on macOS -- nothing to do."
-    echo "Use a domain of your own for dnsmasq: make up DOMAIN=gravitee.test"
+    echo "*.localhost already resolves to loopback on macOS -- no DNS set-up needed."
     return 0
   fi
   command -v brew >/dev/null || die "Homebrew is required (https://brew.sh)"
