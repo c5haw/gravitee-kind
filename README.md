@@ -110,11 +110,19 @@ more later:
 Nothing is installed twice. The custom resources need their CRDs, which only
 exist once `platform` is Healthy.
 
+**APIM, AM, AE, MongoDB and Redis run in the ambient mesh.** `platform`
+creates the `gravitee` namespace with `istio.io/dataplane-mode: ambient` in
+its first sync wave, before istio-cni and ztunnel are installed. Every
+Gravitee workload starts in wave 1 or later, after `platform` is Healthy.
+The Gravitee Applications do not create the namespace themselves: if they
+did, it would be created without the label and nothing in it would join the
+mesh.
+
 The `platform` Application is one kustomization, ordered by its own sync waves:
 
 | Layer | What |
 |---|---|
-| `namespaces` | operator namespaces (outside the mesh) and `ping` (in it) |
+| `namespaces` | every namespace, first. `ping` and `gravitee` are in the ambient mesh; the operator namespaces are not. |
 | `replicator` | kubernetes-replicator, which copies the CA secret between namespaces |
 | `cert-manager`, `istio-csr` | a self-signed lab root CA. cert-manager issues every mesh workload certificate through istio-csr. |
 | `cni`, `istio` | Istio **ambient** mode (istio-cni, istiod, ztunnel), with istiod's own CA off |
@@ -317,6 +325,11 @@ system resolver, which is what curl uses.
 **The browser opens `https://` on port 443 and fails.** Nothing listens on
 443; the gateway serves HTTPS on **8443**. Type `http://` explicitly, or use
 `https://<host>:8443/`.
+
+**Every URL fails with "connection reset by peer" after Docker Desktop
+restarted.** The cluster is fine, but Docker's forward from host ports 80 and
+8443 into the kind node is stale. `docker restart gravitee-worker` rebuilds
+it; the pods on that node restart too.
 
 **Pods Pending, or JVMs OOMKilled.** Docker is short of memory. See
 [Prerequisites](#prerequisites).
