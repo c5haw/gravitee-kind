@@ -43,7 +43,7 @@ spec:
               # What the console shows as the gateway entrypoint of every API.
               - name: gravitee_portal_entrypoint
                 value: http://gateway.{{ .Values.domain }}
-              # The new developer portal (Portal Next, /portal-ui/next/). Set
+              # The new developer portal (Portal Next, at /portal-ui/). Set
               # here it is on for every environment and read-only in the
               # console's settings.
               - name: gravitee_portal_next_access_enabled

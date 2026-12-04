@@ -174,12 +174,17 @@ namespace, one MongoDB (a database each) and, for APIM rate limiting, Redis.
 |---|---|---|
 | Argo CD | http://argocd.localhost/ | `admin` / `make argocd-password` |
 | APIM console | http://apim.localhost/console/ | `admin` / `admin` |
-| APIM developer portal | http://apim.localhost/portal-ui/ | |
+| APIM developer portal (new) | http://apim.localhost/portal-ui/ | |
+| APIM developer portal (classic) | http://apim.localhost/portal-ui/classic/ | |
 | APIM management API | http://apim.localhost/management | |
 | APIM gateway | http://gateway.localhost/ | |
 | AM console | http://am.localhost/ | `admin` / `adminadmin` |
 | AM management API | http://am.localhost/management | |
 | AM gateway | http://auth.localhost/ | |
+
+APIM serves the **new developer portal** (Portal Next) by default, with
+the classic portal alongside at `/portal-ui/classic/`. AM 4.14 has a single
+console, so it has no new UI to switch on.
 
 HTTPS works on port 8443 (`https://apim.localhost:8443/console/`) with a
 certificate from the lab CA for `<domain>` and `*.<domain>`. To trust it:

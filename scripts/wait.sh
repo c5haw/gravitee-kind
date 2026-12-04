@@ -68,9 +68,11 @@ assets() {
   html=$(curl -sS --max-time 10 "$url" 2>/dev/null || true)
   base=$(printf '%s' "$html" | sed -n 's/.*<base href="\([^"]*\)".*/\1/p' | head -1)
   main=$(printf '%s' "$html" | grep -oE 'src="main[^"]*\.js"' | head -1 | cut -d'"' -f2)
-  code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 \
+  # The status alone proves nothing: these nginx images answer an unknown
+  # path with index.html and a 200. Require JavaScript.
+  code=$(curl -sS -o /dev/null -w '%{http_code} %{content_type}' --max-time 10 \
     "$(printf '%s' "$url" | cut -d/ -f1-3)${base:-/}$main" 2>/dev/null || true)
-  if [ -n "$main" ] && [ "$code" = 200 ]; then
+  if [ -n "$main" ] && [[ "$code" == "200 application/javascript"* ]]; then
     printf '  ok    %-36s %s  (base %s)\n' "$what" "${base:-/}$main" "${base:-/}"
   else
     printf '  FAIL  %-36s %s  (%s, base %s)\n' "$what" "${base:-/}${main:-<no main bundle>}" "${code:-no answer}" "${base:-none}"
@@ -87,6 +89,7 @@ check reach  "AM management API"                http://am.$d/management/
 check reach  "AM gateway"                       http://auth.$d/
 check reach  "Argo CD"                          http://argocd.$d/
 assets       "APIM console assets"              http://apim.$d/console/
-assets       "APIM portal assets"               http://apim.$d/portal-ui/
+assets       "APIM portal assets (new)"         http://apim.$d/portal-ui/
+assets       "APIM portal assets (classic)"     http://apim.$d/portal-ui/classic/
 assets       "AM console assets"                http://am.$d/
 exit "$failed"

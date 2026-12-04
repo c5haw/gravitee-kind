@@ -99,7 +99,7 @@ urls: ## where everything is, and the default logins
 	@printf '  %-14s %-36s %s\n' \
 	  "Argo CD"      "http://argocd.$(DOMAIN)/"         "admin / make argocd-password" \
 	  "APIM console" "http://apim.$(DOMAIN)/console/"   "admin / admin" \
-	  "APIM portal"  "http://apim.$(DOMAIN)/portal-ui/" "" \
+	  "APIM portal"  "http://apim.$(DOMAIN)/portal-ui/" "new portal; classic at /portal-ui/classic/" \
 	  "APIM gateway" "http://gateway.$(DOMAIN)/"        "try /ping" \
 	  "AM console"   "http://am.$(DOMAIN)/"             "admin / adminadmin" \
 	  "AM gateway"   "http://auth.$(DOMAIN)/"           "" \
