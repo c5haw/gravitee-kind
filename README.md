@@ -54,16 +54,16 @@ make up
 in step 3. The steps are listed separately so you can run them one at a time
 or debug one.
 
-How long it takes depends mostly on the CPUs and memory Docker has:
+Measured on a Mac with Docker at 6 CPUs and 12 GB:
 
-- **The first run** downloads about 4 GB of images. Everything up to APIM
-  and AM takes about 5 minutes. Starting the four Gravitee JVMs takes the
-  rest; with less than the 6 CPUs above, they compete and that can take 30
-  minutes.
-- **Later runs** pull those images from local
-  [registry caches](#faster-restarts) instead of the internet.
-- **`make stop` / `make start`** pause and resume the cluster without
-  rebuilding it.
+| | Time to every smoke test passing |
+|---|---|
+| `make up`, images already in the [registry caches](#faster-restarts) | **about 5½ minutes** |
+| `make start` after `make stop` | **about 1½ minutes** |
+| `make up`, first ever | the above, plus downloading about 4 GB of images |
+
+With less than 6 CPUs or 12 GB, the Gravitee JVMs compete for the CPU and
+it takes several times longer.
 
 With a [custom domain](#your-own-domain), `make dns` asks for your sudo
 password a minute or two in, right after `make bootstrap`. Stay at the
@@ -298,8 +298,6 @@ make stop        # pause the cluster; nothing is deleted
 make start       # resume it, then wait until it is healthy
 ```
 
-A resume takes about a minute and a half, against a rebuild that
-downloads images and runs every migration again.
 
 `make cluster` also starts one small pull-through cache per registry the
 cluster pulls from: Docker Hub, quay.io, registry.k8s.io, registry.istio.io
