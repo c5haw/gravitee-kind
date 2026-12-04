@@ -74,7 +74,8 @@ spec:
         - operation:
             ports: ["8080", "8092", "8093"]
 ---
-# MongoDB: APIM, AM, and the replica set's own members.
+# MongoDB: the APIM management API, AM, and the replica set's own members.
+# NOT the APIM gateway: it runs as apim-gateway and uses the bridge.
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
 metadata:
@@ -96,7 +97,7 @@ spec:
         - operation:
             ports: ["27017"]
 ---
-# Redis: APIM only (gateway rate limiting).
+# Redis: the APIM gateway only (rate limiting). Password-protected too.
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
 metadata:
@@ -110,10 +111,31 @@ spec:
   rules:
     - from:
         - source:
-            principals: [cluster.local/ns/gravitee/sa/apim-apim]
+            principals: [cluster.local/ns/gravitee/sa/apim-gateway]
       to:
         - operation:
             ports: ["6379"]
+---
+# The management API's bridge (18092): the APIM gateway reads its
+# configuration here instead of from MongoDB.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: apim-bridge
+  namespace: gravitee
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: apim
+      app.kubernetes.io/component: api
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals: [cluster.local/ns/gravitee/sa/apim-gateway]
+      to:
+        - operation:
+            ports: ["18092"]
 ---
 # Alert Engine, when a licence is installed: APIM and AM send it events.
 apiVersion: security.istio.io/v1
@@ -131,6 +153,7 @@ spec:
         - source:
             principals:
               - cluster.local/ns/gravitee/sa/apim-apim
+              - cluster.local/ns/gravitee/sa/apim-gateway
               - cluster.local/ns/gravitee/sa/am-am
       to:
         - operation:

@@ -1,0 +1,142 @@
+# The APIM and AM gateways run user-defined configuration: APIs and their
+# endpoints in APIM, HTTP callouts and identity providers in AM. Whatever that
+# configuration points at, the gateways must not be able to move laterally
+# through the cluster. They may reach the public internet.
+#
+# The AuthorizationPolicies only guard destinations IN the mesh. These
+# NetworkPolicies limit each gateway pod's egress, whatever the destination,
+# to:
+#   - cluster DNS;
+#   - the few in-cluster dependencies it needs, by pod;
+#   - public IPs: every private, carrier-grade NAT, link-local (cloud
+#     metadata) and loopback range is excluded. That covers pods, services,
+#     the kind nodes and the Kubernetes API.
+#
+# In the ambient mesh, a connection to a meshed pod leaves on port 15008
+# (HBONE), whatever its real port. ztunnel checks the real port at the other
+# end, against the AuthorizationPolicies.
+#
+# Enforced by kindnet, kind's network plugin.
+
+# Its own identity, so the mesh can tell the APIM gateway apart from the
+# management API (both used to run as apim-apim). Created before APIM starts.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: apim-gateway
+  namespace: gravitee
+---
+# APIM gateway: no MongoDB, no Kubernetes API. Its configuration comes from
+# the management API's bridge.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: apim-gateway-egress
+  namespace: gravitee
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: apim
+      app.kubernetes.io/component: gateway
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    # The management API's bridge.
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: apim
+              app.kubernetes.io/component: api
+      ports:
+        - {port: 15008, protocol: TCP}
+    # Redis, for rate limiting.
+    - to:
+        - podSelector:
+            matchLabels:
+              app: redis
+      ports:
+        - {port: 15008, protocol: TCP}
+    # Alert Engine, when a licence is installed.
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: ae
+      ports:
+        - {port: 15008, protocol: TCP}
+    # podinfo: the one in-cluster backend the lab publishes (/ping). Remove
+    # this rule to allow internet backends only.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ping
+          podSelector:
+            matchLabels:
+              app: podinfo
+      ports:
+        - {port: 15008, protocol: TCP}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+              - 127.0.0.0/8
+---
+# AM gateway: MongoDB is its own data store (users, tokens, sessions), which
+# it cannot work without. Nothing else in the cluster.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: am-gateway-egress
+  namespace: gravitee
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: am
+      app.kubernetes.io/component: gateway
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    - to:
+        - podSelector:
+            matchLabels:
+              app: mongodb-svc
+      ports:
+        - {port: 15008, protocol: TCP}
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: ae
+      ports:
+        - {port: 15008, protocol: TCP}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+              - 127.0.0.0/8

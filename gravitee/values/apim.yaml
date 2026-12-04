@@ -41,6 +41,17 @@ installation:
 api:
   enabled: true
   replicaCount: 1
+  # The bridge the gateway reads its configuration from, instead of MongoDB.
+  # Service port 92 -> 18092. Bound to all interfaces: the default, localhost,
+  # is unreachable from the gateway pod. LOCAL-ONLY password.
+  services:
+    bridge:
+      enabled: true
+      host: 0.0.0.0
+      authentication:
+        type: basic
+        users:
+          gateway: local-only-not-a-secret
   analytics:
     type: none
   otelTraces:
@@ -79,6 +90,26 @@ api:
 gateway:
   enabled: true
   replicaCount: 1
+  # Its own identity, so the mesh can tell it from the management API: it may
+  # not reach MongoDB, and it is the one component that proxies user-defined
+  # APIs (platform/zero-trust).
+  deployment:
+    serviceAccount: apim-gateway
+  # No MongoDB: the gateway reads its configuration from the management API's
+  # bridge (api.services.bridge below). management.type stays mongodb for the
+  # management API, so the gateway is switched over by environment, which
+  # overrides its gravitee.yml. LOCAL-ONLY password.
+  env:
+    - name: gravitee_management_type
+      value: http
+    - name: gravitee_management_http_url
+      value: http://apim-api.gravitee.svc.cluster.local:92/
+    - name: gravitee_management_http_authentication_type
+      value: basic
+    - name: gravitee_management_http_authentication_basic_username
+      value: gateway
+    - name: gravitee_management_http_authentication_basic_password
+      value: local-only-not-a-secret
   reporters:
     elasticsearch:
       enabled: false
@@ -86,6 +117,8 @@ gateway:
     redis:
       host: redis
       port: 6379
+      # Matches gravitee/data/redis.yaml. LOCAL-ONLY.
+      password: local-only-not-a-secret
   extraVolumes: |
     - name: gravitee-license
       secret:

@@ -1,6 +1,20 @@
 # Standalone Redis for the APIM gateway's rate-limit counters, reconciled by
-# the OT redis-operator (platform/redis). No auth: in-cluster only.
-# The operator creates a Service named after the CR: `redis:6379`.
+# the OT redis-operator (platform/redis). The operator creates a Service named
+# after the CR: `redis:6379`.
+#
+# Password-protected: the APIM gateway is the only client the mesh allows, and
+# it is also the component that proxies user-defined APIs. The password keeps
+# a TCP-proxy API aimed at redis:6379 from driving it. LOCAL-ONLY, like the
+# MongoDB password; it must match gateway.ratelimit.redis.password in
+# gravitee/values/apim.yaml.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: redis-auth
+type: Opaque
+stringData:
+  password: local-only-not-a-secret
+---
 apiVersion: redis.redis.opstreelabs.in/v1beta2
 kind: Redis
 metadata:
@@ -9,6 +23,9 @@ spec:
   kubernetesConfig:
     image: quay.io/opstree/redis:v7.2.7
     imagePullPolicy: IfNotPresent
+    redisSecret:
+      name: redis-auth
+      key: password
     resources:
       requests:
         cpu: 50m
