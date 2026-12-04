@@ -14,8 +14,8 @@ management:
   type: mongodb
 
 # Alert Engine (gravitee/values/ae.yaml). Needs the licence -- see README.
+# alerts.enabled is set in argocd/apps/templates: on only with a licence.
 alerts:
-  enabled: true
   endpoints:
     - http://ae-engine:82/
   security:

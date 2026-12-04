@@ -1,5 +1,6 @@
 # The root of the app-of-apps. Applied by `make bootstrap`, which replaces the
-# domain below with DOMAIN (default: localhost). It renders the Helm chart in
+# domain below with DOMAIN (default: localhost) and sets `ae` to whether a
+# licence is installed. It renders the Helm chart in
 # argocd/apps, which declares every other Application.
 #
 # FORKED THIS REPO? Change repoURL here and in argocd/apps/values.yaml:
@@ -20,6 +21,7 @@ spec:
     helm:
       valuesObject:
         domain: localhost
+        ae: false
   destination:
     server: https://kubernetes.default.svc
     namespace: argocd

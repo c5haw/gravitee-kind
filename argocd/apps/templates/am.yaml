@@ -22,6 +22,9 @@ spec:
         # Left empty, the chart derives https://<ingress host> from the
         # disabled Ingress, which does not exist here.
         valuesObject:
+          # Alerting needs Alert Engine, which needs a licence.
+          alerts:
+            enabled: {{ .Values.ae }}
           console:
             ui:
               url: http://am.{{ .Values.domain }}

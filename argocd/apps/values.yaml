@@ -2,6 +2,10 @@
 # sets it from DOMAIN. Every public hostname is <name>.<domain>.
 domain: localhost
 
+# Alert Engine, and APIM/AM alerting to it. `make bootstrap` sets it to true
+# when the gravitee-license Secret exists.
+ae: false
+
 # FORKED THIS REPO? `make fork REPO=...` rewrites repoURL here and in root.yaml.
 repoURL: https://github.com/c5haw/gravitee-kind.git
 targetRevision: main

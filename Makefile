@@ -41,6 +41,8 @@ cluster: preflight ## 1. create the kind cluster (idempotent)
 	else \
 	  kind create cluster --config kind/cluster.yaml; \
 	fi
+	@# Pull-through caches: a recreated cluster pulls from local disk.
+	@scripts/registry-cache.sh up $(CLUSTER)-control-plane $(CLUSTER)-worker
 	@kubectl config use-context $(CONTEXT) >/dev/null
 	@echo "context: $(CONTEXT)"
 
@@ -53,19 +55,25 @@ argocd: ## 2a. install Argo CD into the cluster
 .PHONY: bootstrap
 bootstrap: ## 2b. hand the cluster to Argo CD (the root Application), under DOMAIN
 	@scripts/dns.sh valid $(DOMAIN)
-	sed 's/^\( *domain:\) .*/\1 $(DOMAIN)/' argocd/root.yaml | $(KUBECTL) apply -f -
+	@# Alert Engine only with a licence: it cannot start without one.
+	@ae=false; $(KUBECTL) -n gravitee get secret gravitee-license >/dev/null 2>&1 && ae=true; \
+	  sed -e 's/^\( *domain:\) .*/\1 $(DOMAIN)/' -e "s/^\( *ae:\) .*/\1 $$ae/" argocd/root.yaml \
+	    | $(KUBECTL) apply -f - && echo "domain: $(DOMAIN)    alert engine: $$ae"
 	@echo $(DOMAIN) > .domain
-	@echo "domain: $(DOMAIN)    watch: kubectl -n argocd get applications -w"
+	@echo "watch: kubectl -n argocd get applications -w"
 
 .PHONY: license
 license: ## install a Gravitee licence: make license LICENSE_FILE=/path/to/license.key
 	@test -n "$(LICENSE_FILE)" || { echo "usage: make license LICENSE_FILE=/path/to/license.key"; exit 1; }
 	@test -f "$(LICENSE_FILE)" || { echo "not found: $(LICENSE_FILE)"; exit 1; }
-	$(KUBECTL) create namespace gravitee --dry-run=client -o yaml | $(KUBECTL) apply -f -
+	$(KUBECTL) create namespace gravitee --dry-run=client -o yaml \
+	  | $(KUBECTL) label --local -f - istio.io/dataplane-mode=ambient -o yaml | $(KUBECTL) apply -f -
 	$(KUBECTL) -n gravitee create secret generic gravitee-license \
 	  --from-file=license.key="$(LICENSE_FILE)" --dry-run=client -o yaml | $(KUBECTL) apply -f -
 	@# Pods read the licence at startup; restart any that are already running.
 	-$(KUBECTL) -n gravitee rollout restart deploy -l 'app.kubernetes.io/instance in (apim,am,ae)'
+	@# Already bootstrapped? Re-run it, so Argo CD adds Alert Engine.
+	@if $(KUBECTL) -n argocd get application root >/dev/null 2>&1; then $(MAKE) --no-print-directory bootstrap; fi
 
 .PHONY: wait
 wait: ## wait for every Application to be Synced/Healthy, then smoke-test
@@ -128,6 +136,24 @@ fork: ## point Argo CD at your fork: make fork REPO=https://github.com/you/gravi
 	@sed -i.orig 's#^REPO_URL .*#REPO_URL     := $(REPO)#' Makefile
 	@echo "repoURL is now $(REPO). Delete the *.orig backups, commit and push, then 'make bootstrap'."
 
+.PHONY: stop
+stop: ## pause the cluster: everything is kept, make start resumes it
+	docker stop $(CLUSTER)-worker $(CLUSTER)-control-plane
+
+.PHONY: start
+start: ## resume a stopped cluster, then wait for it to be healthy
+	docker start $(CLUSTER)-control-plane $(CLUSTER)-worker
+	@scripts/registry-cache.sh up
+	@$(MAKE) --no-print-directory wait
+
 .PHONY: down
-down: ## delete the cluster (DNS settings stay: make dns-unset)
+down: ## delete the cluster (DNS and the image caches stay)
 	kind delete cluster --name $(CLUSTER)
+
+.PHONY: cache-status
+cache-status: ## what the local registry caches hold
+	@scripts/registry-cache.sh status
+
+.PHONY: cache-clean
+cache-clean: ## delete the registry caches and their images
+	@scripts/registry-cache.sh clean

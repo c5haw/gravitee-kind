@@ -11,6 +11,13 @@ kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 name: gravitee
 
+# Lets containerd read per-registry mirrors from /etc/containerd/certs.d,
+# which scripts/registry-cache.sh fills in to point at the local caches.
+containerdConfigPatches:
+  - |-
+    [plugins."io.containerd.grpc.v1.cri".registry]
+      config_path = "/etc/containerd/certs.d"
+
 networking:
   apiServerAddress: "127.0.0.1"
   apiServerPort: 6443

@@ -51,9 +51,19 @@ make up
 ```
 
 `make up` runs steps 1, 2 and 4 below, then `make dns`, then the smoke tests
-in step 3. A cold first run takes **20–30 minutes**, almost all of it pulling
-images. The steps are listed separately so you can run them one at a time or
-debug one.
+in step 3. The steps are listed separately so you can run them one at a time
+or debug one.
+
+How long it takes depends mostly on the CPUs and memory Docker has:
+
+- **The first run** downloads about 4 GB of images. Everything up to APIM
+  and AM takes about 5 minutes. Starting the four Gravitee JVMs takes the
+  rest; with less than the 6 CPUs above, they compete and that can take 30
+  minutes.
+- **Later runs** pull those images from local
+  [registry caches](#faster-restarts) instead of the internet.
+- **`make stop` / `make start`** pause and resume the cluster without
+  rebuilding it.
 
 With a [custom domain](#your-own-domain), `make dns` asks for your sudo
 password a minute or two in, right after `make bootstrap`. Stay at the
@@ -93,7 +103,7 @@ each one the domain. Each wave waits for the previous one to be Healthy:
 | 1 | `gravitee-data` | a MongoDB replica set and a Redis instance for Gravitee |
 | 2 | `apim`, `am` | the Gravitee Helm charts |
 | 3 | `gravitee-apis` | APIs that GKO publishes into APIM ([`gravitee/apis/`](gravitee/apis)) |
-| 4 | `ae` | Alert Engine |
+| 4 | `ae` | Alert Engine, only when a licence is installed |
 
 The repo splits every component the same way. **Operators and their CRDs**
 are in `platform/`. **What they run** is in its own Application, one wave or
@@ -238,7 +248,9 @@ There is **no Alert Engine 4.14**. AE is versioned separately from APIM and
 AM, and 3.0.4 is its newest release. APIM and AM 4.14 connect to it.
 
 AE is **enterprise-only** and does not start without a licence that includes
-`alert-engine`. Install the licence once the cluster exists, before or after
+`alert-engine`, so it is **deployed only when a licence is installed**.
+Without one there is no `ae` Application, and APIM and AM run with alerting
+off. Install the licence once the cluster exists, before or after
 `make bootstrap`:
 
 ```bash
@@ -246,11 +258,12 @@ make license LICENSE_FILE=/path/to/license.key
 ```
 
 This creates the Secret `gravitee-license` in `gravitee` and restarts any
-Gravitee pods already running. APIM, AM and AE all mount it as an **optional**
-volume, so they start without it: APIM and AM as Community Edition, and AE
-crash-looping until the licence arrives. `ae` is the last sync wave, so a
-missing licence holds up nothing else. Until then `ae` and `root` show
-Degraded; `make wait` expects that and ignores both.
+Gravitee pods already running. If the cluster is already bootstrapped, it
+then re-runs `make bootstrap`. Bootstrap sees the Secret, so Argo CD adds the
+`ae` Application and turns alerting on in APIM and AM.
+
+APIM and AM mount the licence as an **optional** volume, so they also start
+without it, as Community Edition.
 
 **Never commit a licence to this repo.** It is public. `.gitignore` excludes
 `*.key`, but the safe habit is to keep the file outside the clone entirely.
@@ -273,6 +286,26 @@ make status      # Applications and Gravitee pods
 make urls        # the table above
 make dns-status  # what resolves, for a custom domain
 make down        # delete the cluster
+```
+
+### Faster restarts
+
+```bash
+make stop        # pause the cluster; nothing is deleted
+make start       # resume it, then wait until it is healthy
+```
+
+`make cluster` also starts one small pull-through cache per registry the
+cluster pulls from: Docker Hub, quay.io, registry.k8s.io, registry.istio.io
+and ghcr.io. These are `registry:2` containers named `gravitee-kind-cache-*`
+on the `kind` network. The kind nodes fetch images through them, so a
+cluster rebuilt after `make down` pulls from local disk. Docker Hub's
+anonymous pull limit stops mattering too. If a cache is down, containerd
+falls back to the real registry.
+
+```bash
+make cache-status   # what each cache holds
+make cache-clean    # delete the caches and their images (about 4 GB)
 ```
 
 Argo CD deploys **what is on `main` on GitHub**, not your working copy. To

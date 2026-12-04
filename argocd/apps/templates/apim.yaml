@@ -22,6 +22,9 @@ spec:
         # api.env is a list, which Helm replaces rather than merges, so all of
         # it lives here.
         valuesObject:
+          # Alerting needs Alert Engine, which needs a licence.
+          alerts:
+            enabled: {{ .Values.ae }}
           installation:
             api:
               url: http://apim.{{ .Values.domain }}
