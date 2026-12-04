@@ -119,7 +119,8 @@ urls: ## where everything is, and the default logins
 	  "APIM gateway" "http://gateway.$(DOMAIN)/"        "try /ping" \
 	  "AM console"   "http://am.$(DOMAIN)/"             "admin / adminadmin" \
 	  "AM gateway"   "http://auth.$(DOMAIN)/"           "" \
-	  "ping"         "http://ping.$(DOMAIN)/"           ""
+	  "ping"         "http://ping.$(DOMAIN)/"           "" \
+	  "Kiali"        "http://mesh.$(DOMAIN)/"           "read-only, no login"
 
 .PHONY: argocd-password
 argocd-password: ## print Argo CD's initial admin password

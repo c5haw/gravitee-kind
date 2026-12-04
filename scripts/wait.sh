@@ -87,6 +87,7 @@ check reach  "AM console"                       http://am.$d/
 check reach  "AM management API"                http://am.$d/management/
 check reach  "AM gateway"                       http://auth.$d/
 check reach  "Argo CD"                          http://argocd.$d/
+check strict "Kiali"                            http://mesh.$d/api/status
 assets       "APIM console assets"              http://apim.$d/console/
 assets       "APIM portal assets (new)"         http://apim.$d/portal-ui/
 assets       "APIM portal assets (classic)"     http://apim.$d/portal-ui/classic/

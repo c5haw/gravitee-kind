@@ -27,4 +27,5 @@ resources:
   - am-gateway.yaml
   - gravitee.yaml
   - ping.yaml
+  - monitoring.yaml
   - egress.yaml

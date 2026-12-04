@@ -1,9 +1,6 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-commonAnnotations:
-  argocd.argoproj.io/sync-wave: "-3"
-
 helmCharts:
   - name: cert-manager
     repo: https://charts.jetstack.io
@@ -15,3 +12,39 @@ helmCharts:
         enabled: true
       prometheus:
         enabled: false
+
+# Sync waves by patch, not commonAnnotations: kustomize applies
+# commonAnnotations after patches, so it would overwrite the -2 below.
+#
+# startupapicheck waits until cert-manager's webhook really accepts requests.
+# As the chart ships it, a Helm hook, Argo CD runs it AFTER the sync, which
+# protects nothing: istio-csr's Issuers (wave -1) were applied while the
+# webhook still refused connections, istio-csr waited out its 10-minute
+# progress deadline, and the whole platform sync retried. Without its hook
+# annotations it is an ordinary Job at wave -2, which the later waves wait for.
+patches:
+  - target:
+      name: ".*"
+    patch: |-
+      apiVersion: v1
+      kind: Any
+      metadata:
+        name: any
+        annotations:
+          argocd.argoproj.io/sync-wave: "-3"
+  - target:
+      name: cert-manager-startupapicheck.*
+    patch: |-
+      - op: remove
+        path: /metadata/annotations/helm.sh~1hook
+      - op: remove
+        path: /metadata/annotations/helm.sh~1hook-weight
+      - op: remove
+        path: /metadata/annotations/helm.sh~1hook-delete-policy
+  - target:
+      kind: Job
+      name: cert-manager-startupapicheck
+    patch: |-
+      - op: replace
+        path: /metadata/annotations/argocd.argoproj.io~1sync-wave
+        value: "-2"

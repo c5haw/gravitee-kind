@@ -20,7 +20,7 @@ set -euo pipefail
 
 # The cluster's hostnames, for /etc/hosts and the checks. Keep in step with
 # routes/templates.
-HOSTS=(ping apim am auth gateway argocd)
+HOSTS=(ping apim am auth gateway argocd mesh)
 MARK="gravitee-kind dns"
 
 die() { echo "error: $*" >&2; exit 1; }

@@ -11,7 +11,8 @@ host :80 ──► kind worker ──► Istio ingress gateway (northsouth)
                                  ├── apim.localhost      ──► APIM console, portal, management API
                                  ├── am.localhost        ──► AM console, management API
                                  ├── auth.localhost      ──► AM gateway
-                                 └── argocd.localhost    ──► Argo CD
+                                 ├── argocd.localhost    ──► Argo CD
+                                 └── mesh.localhost      ──► Kiali
 ```
 
 `localhost` is the default domain. [Use your own](#your-own-domain) with
@@ -24,6 +25,8 @@ host :80 ──► kind worker ──► Istio ingress gateway (northsouth)
 | GKO (chart `graviteeio/gko`) | 4.14.0 |
 | AE (chart `graviteeio/ae`) | 3.0.4, see [Alert Engine](#alert-engine) |
 | Istio (ambient) | 1.30.0 |
+| Kiali (chart `kiali/kiali-server`) | 2.35.0 |
+| Prometheus (chart `prometheus-community/prometheus`) | 29.47.2 |
 | Argo CD | 3.4.4 |
 
 ## Prerequisites
@@ -159,6 +162,7 @@ The `platform` Application is one kustomization, ordered by its own sync waves:
 | `strimzi` | Strimzi Kafka operator, watching every namespace (no Kafka cluster is created) |
 | `gateway` | the Istio **north-south ingress gateway** deployment (its Gateway resource is in `routes`) |
 | `ping` | podinfo, the smoke-test target |
+| `monitoring` | Prometheus and Kiali, in the mesh |
 
 Watch it:
 
@@ -209,6 +213,7 @@ there for rate limiting.
 | AM console | http://am.localhost/ | `admin` / `adminadmin` |
 | AM management API | http://am.localhost/management | |
 | AM gateway | http://auth.localhost/ | |
+| Kiali | http://mesh.localhost/ | no login, read-only |
 
 APIM serves the **new developer portal** (Portal Next) by default, with
 the classic portal alongside at `/portal-ui/classic/`. AM 4.14 has a single
@@ -220,6 +225,17 @@ certificate from the lab CA for `<domain>` and `*.<domain>`. To trust it:
 ```bash
 kubectl -n istio-system get secret lab-ca -o jsonpath='{.data.ca\.crt}' | base64 -d > lab-ca.crt
 ```
+
+## Kiali
+
+http://mesh.localhost/ shows the mesh: every namespace, workload and
+connection, with the policies in force. Kiali reads its traffic data from
+Prometheus, which scrapes ztunnel.
+
+- **Read-only, no login.** It is reachable only from this machine, like the
+  other consoles.
+- **L4 only.** Connections and bytes between workloads, not HTTP requests,
+  status codes or latencies: those need a waypoint proxy.
 
 ## Zero trust
 
@@ -243,6 +259,8 @@ connection ([`platform/zero-trust`](platform/zero-trust)):
 | `gravitee`: Redis | `apim-gateway` | 6379 |
 | `gravitee`: Alert Engine | `apim`, `apim-gateway`, `am`, `am-gateway` | 8072 |
 | `ping`: podinfo | north-south gateway, `apim-gateway` | 9898 |
+| `monitoring`: Kiali | north-south gateway | 20001 |
+| `monitoring`: Prometheus, kube-state-metrics | `monitoring` | 9090, 8080 |
 
 The internal 180xx ports are not reachable from anything.
 

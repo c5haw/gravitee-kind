@@ -8,6 +8,7 @@
 #   am-gateway    AM gateway
 #   gravitee      shared services: MongoDB, Redis, Alert Engine
 #   ping          podinfo
+#   monitoring    Prometheus, Kiali
 # and `gko`: GKO calls the APIM management API, and STRICT mTLS refuses any
 # caller without a mesh identity.
 # The Gravitee Applications do not create their namespace; if this file did
@@ -98,5 +99,12 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: am-gateway
+  labels:
+    istio.io/dataplane-mode: ambient
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
   labels:
     istio.io/dataplane-mode: ambient

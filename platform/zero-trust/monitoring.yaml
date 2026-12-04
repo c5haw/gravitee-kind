@@ -1,0 +1,52 @@
+# Prometheus and Kiali.
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: monitoring
+spec:
+  mtls:
+    mode: STRICT
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: deny-all
+  namespace: monitoring
+spec: {}
+---
+# Kiali's UI, from the north-south gateway (mesh.<domain>).
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: kiali-ingress
+  namespace: monitoring
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kiali
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals: [cluster.local/ns/northsouth/sa/gateway]
+      to:
+        - operation:
+            ports: ["20001"]
+---
+# Inside the namespace: Kiali queries Prometheus (9090), Prometheus scrapes
+# kube-state-metrics (8080).
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: within-monitoring
+  namespace: monitoring
+spec:
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            namespaces: [monitoring]
+      to:
+        - operation:
+            ports: ["9090", "8080"]

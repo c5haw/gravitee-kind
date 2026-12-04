@@ -4,7 +4,7 @@ kind: Kustomization
 # The platform layer: one Argo CD Application, ordered by sync wave.
 # The CA chain comes first because everything later asks it for certificates:
 #   replicator / cert-manager / istio-cni (-3) -> istio-csr (-1) -> istio and
-#   the operators (0) -> GKO, zero-trust policy, ingress gateway, ping (1)
+#   the operators (0) -> GKO, zero-trust policy, monitoring, ingress gateway, ping (1)
 resources:
   - namespaces # -99999
   - replicator # -3
@@ -14,6 +14,7 @@ resources:
   - istio # 0
   - gko # 1 (in the mesh)
   - zero-trust # 1
+  - monitoring # 1 (in the mesh)
   - redis # 0
   - mongodb # 0
   - strimzi # 0

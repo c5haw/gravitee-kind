@@ -1,0 +1,27 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Prometheus and Kiali, from geobee-io/cd (clusters/bootstrap/monitoring and
+# the Kiali block in clusters/bootstrap/istio). Kiali is served on
+# mesh.<domain> (routes/templates/kiali.yaml).
+#
+# Wave 1: after Istio (wave 0). Kiali reads Istio's resources, and the
+# monitoring namespace is in the ambient mesh.
+namespace: monitoring
+
+commonAnnotations:
+  argocd.argoproj.io/sync-wave: "1"
+
+helmCharts:
+  - name: prometheus
+    repo: https://prometheus-community.github.io/helm-charts
+    version: 29.47.2
+    releaseName: prometheus
+    namespace: monitoring
+    valuesFile: prometheus.values.yaml
+  - name: kiali-server
+    repo: https://kiali.org/helm-charts
+    version: 2.35.0
+    releaseName: kiali
+    namespace: monitoring
+    valuesFile: kiali.values.yaml

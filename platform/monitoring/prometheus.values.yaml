@@ -1,0 +1,23 @@
+# Prometheus for Kiali: the server, kube-state-metrics and node-exporter.
+# Kiali's traffic graph comes from ztunnel's metrics (istio_tcp_*), which the
+# server picks up through ztunnel's prometheus.io/scrape annotations. They are
+# L4 only: request-level metrics need a waypoint proxy.
+#
+# Lab-sized: no Alertmanager or Pushgateway, and no volume (two days of
+# metrics in the pod, lost when it restarts).
+alertmanager:
+  enabled: false
+prometheus-pushgateway:
+  enabled: false
+server:
+  global:
+    scrape_interval: 15s
+  retention: 2d
+  persistentVolume:
+    enabled: false
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1Gi

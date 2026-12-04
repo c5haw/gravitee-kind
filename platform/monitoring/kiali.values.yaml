@@ -1,0 +1,21 @@
+# Kiali, at the root of mesh.<domain>.
+auth:
+  # No login: the cluster is only reachable from this machine, like every
+  # other console here. view_only_mode below keeps it read-only.
+  strategy: anonymous
+deployment:
+  view_only_mode: true
+  # The chart's NetworkPolicy admits only 20001 and 9090. In the ambient mesh
+  # every connection arrives on 15008 (HBONE), so it would drop all of
+  # Kiali's traffic. platform/zero-trust guards Kiali instead.
+  network_policy:
+    enabled: false
+server:
+  web_root: /
+external_services:
+  prometheus:
+    url: http://prometheus-server.monitoring.svc.cluster.local
+  grafana:
+    enabled: false
+  tracing:
+    enabled: false
