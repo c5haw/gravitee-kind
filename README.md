@@ -290,6 +290,19 @@ public internet.
 | APIM | MongoDB (its configuration), Redis, Alert Engine, podinfo |
 | AM | MongoDB (its own user and token store; it cannot run without it), Alert Engine |
 
+- **No loopback.** An endpoint of `http://localhost:<port>` never leaves the
+  pod, so neither ztunnel nor NetworkPolicy sees it. Each gateway pod has a
+  `block-loopback` init container, which installs nftables rules in the
+  pod's network namespace. Over loopback, on IPv4 and IPv6, they refuse
+  every connection, except:
+  - ztunnel's own connections into the app;
+  - Istio's redirects to ztunnel (15001) and its DNS proxy (15053);
+  - the gateway's own public port, which its health check calls;
+  - the APIM debug server (8482).
+
+  The internal management APIs (18082, 18092) are unreachable from inside
+  the gateway.
+
 podinfo is there because it is the lab's published `/ping` API. Delete that
 rule in [`egress.yaml`](platform/zero-trust/egress.yaml) to allow internet
 backends only.
