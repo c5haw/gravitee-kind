@@ -32,3 +32,5 @@ configMapGenerator:
       # this the app-of-apps sync waves do not wait for one wave's
       # Applications to be Healthy before starting the next.
       - resource.customizations.health.argoproj.io_Application=application-health.lua
+      # No built-in check: without it gravitee-data is Healthy before MongoDB runs.
+      - resource.customizations.health.mongodbcommunity.mongodb.com_MongoDBCommunity=mongodbcommunity-health.lua
