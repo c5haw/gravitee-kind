@@ -109,6 +109,14 @@ gateway:
 ui:
   enabled: true
   replicaCount: 1
+  # The console is served under /console/ (routes/templates/apim.yaml strips
+  # the prefix before nginx). The chart derives the base href from an Ingress
+  # or HTTPRoute path; with both off it writes <base href="/">, and the
+  # browser then asks for /main.js and gets a 404. Setting it here makes the
+  # chart skip its own.
+  env:
+    - name: CONSOLE_BASE_HREF
+      value: /console/
   # Relative: the console and the management API share apim.<domain>.
   baseURL: /management
   ingress:
@@ -125,6 +133,10 @@ ui:
 portal:
   enabled: true
   replicaCount: 1
+  # Served under /portal-ui/; see CONSOLE_BASE_HREF above.
+  env:
+    - name: PORTAL_BASE_HREF
+      value: /portal-ui/
   baseURL: /portal
   ingress:
     enabled: false
