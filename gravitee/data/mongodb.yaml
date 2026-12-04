@@ -38,19 +38,35 @@ subjects:
   - kind: ServiceAccount
     name: mongodb-kubernetes-appdb
 ---
-# LOCAL-ONLY CREDENTIAL. This repo is public and the password is in it on
-# purpose: the database is reachable only inside a kind cluster on your
-# laptop. Never reuse this file anywhere else. The same value is in the mongo
-# URIs in gravitee/values/*.yaml.
 apiVersion: v1
 kind: Secret
 metadata:
-  name: mongodb-gravitee
+  name: mongodb-apim
   annotations:
     argocd.argoproj.io/sync-wave: "-3"
 type: Opaque
 stringData:
-  password: local-only-not-a-secret
+  password: local-only-apim-not-a-secret
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mongodb-apim-gateway
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+type: Opaque
+stringData:
+  password: local-only-apim-gateway-not-a-secret
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mongodb-am
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+type: Opaque
+stringData:
+  password: local-only-am-not-a-secret
 ---
 apiVersion: mongodbcommunity.mongodb.com/v1
 kind: MongoDBCommunity
@@ -65,15 +81,32 @@ spec:
       modes: ["SCRAM"]
     tls:
       enabled: false
+  # One user per component, each limited to its own database. The APIM
+  # gateway gets no dbAdmin: only the management API runs schema migrations.
+  # Neither product's credentials can read the other's data. LOCAL-ONLY
+  # passwords, in the Secrets above.
   users:
-    - name: gravitee
+    - name: apim
       db: admin
       passwordSecretRef:
-        name: mongodb-gravitee
-      scramCredentialsSecretName: gravitee
+        name: mongodb-apim
+      scramCredentialsSecretName: apim
       roles:
         - { name: readWrite, db: gravitee-apim }
         - { name: dbAdmin, db: gravitee-apim }
+    - name: apim-gateway
+      db: admin
+      passwordSecretRef:
+        name: mongodb-apim-gateway
+      scramCredentialsSecretName: apim-gateway
+      roles:
+        - { name: readWrite, db: gravitee-apim }
+    - name: am
+      db: admin
+      passwordSecretRef:
+        name: mongodb-am
+      scramCredentialsSecretName: am
+      roles:
         - { name: readWrite, db: gravitee-am }
         - { name: dbAdmin, db: gravitee-am }
   statefulSet:

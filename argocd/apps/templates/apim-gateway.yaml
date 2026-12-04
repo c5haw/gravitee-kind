@@ -1,5 +1,5 @@
 # The APIM gateway, on its own in the apim-gateway namespace. It reads its
-# configuration from the control plane's bridge, never from MongoDB.
+# configuration from MongoDB as its own user, limited to the APIM database.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

@@ -101,9 +101,25 @@ each one the domain. Each wave waits for the previous one to be Healthy:
 | 0 | `platform` | everything in [`platform/`](platform), below |
 | 1 | `routes` | the north-south Gateway, its certificate and every hostname ([`routes/`](routes)) |
 | 1 | `gravitee-data` | a MongoDB replica set and a Redis instance for Gravitee |
-| 2 | `apim`, `am` | the Gravitee Helm charts |
+| 2 | `apim`, `am` | the APIM and AM control planes |
+| 3 | `apim-gateway`, `am-gateway` | the APIM and AM gateways |
 | 3 | `gravitee-apis` | APIs that GKO publishes into APIM ([`gravitee/apis/`](gravitee/apis)) |
 | 4 | `ae` | Alert Engine, only when a licence is installed |
+
+Each Gravitee component runs in its own namespace, all of them in the
+ambient mesh:
+
+| Namespace | What runs there |
+|---|---|
+| `apim` | APIM control plane: management API, console, portal |
+| `apim-gateway` | APIM gateway |
+| `am` | AM control plane: management API, console |
+| `am-gateway` | AM gateway |
+| `gravitee` | shared services: MongoDB, Redis, Alert Engine |
+
+The APIM and AM charts are each deployed twice from the same values: once
+with the gateway off (`apim`, `am`) and once with only the gateway
+(`apim-gateway`, `am-gateway`).
 
 The repo splits every component the same way. **Operators and their CRDs**
 are in `platform/`. **What they run** is in its own Application, one wave or
@@ -120,24 +136,24 @@ more later:
 Nothing is installed twice. The custom resources need their CRDs, which only
 exist once `platform` is Healthy.
 
-**APIM, AM, AE, MongoDB and Redis run in the ambient mesh.** `platform`
-creates the `gravitee` namespace with `istio.io/dataplane-mode: ambient` in
-its first sync wave, before istio-cni and ztunnel are installed. Every
-Gravitee workload starts in wave 1 or later, after `platform` is Healthy.
-The Gravitee Applications do not create the namespace themselves: if they
-did, it would be created without the label and nothing in it would join the
-mesh.
+**Every Gravitee component runs in the ambient mesh.** `platform` creates
+the namespaces above with `istio.io/dataplane-mode: ambient` in its first
+sync wave, before istio-cni and ztunnel are installed. Every Gravitee
+workload starts in wave 1 or later, after `platform` is Healthy. The Gravitee
+Applications do not create their namespaces themselves: if they did, the
+namespaces would be created without the label and nothing in them would join
+the mesh.
 
 The `platform` Application is one kustomization, ordered by its own sync waves:
 
 | Layer | What |
 |---|---|
-| `namespaces` | every namespace, first. `ping` and `gravitee` are in the ambient mesh; the operator namespaces are not. |
+| `namespaces` | every namespace, first. The Gravitee namespaces, `ping` and `gko` are in the ambient mesh; the other operator namespaces are not. |
 | `replicator` | kubernetes-replicator, which copies the CA secret between namespaces |
 | `cert-manager`, `istio-csr` | a self-signed lab root CA. cert-manager issues every mesh workload certificate through istio-csr. |
 | `cni`, `istio` | Istio **ambient** mode (istio-cni, istiod, ztunnel), with istiod's own CA off |
 | `gko` | Gravitee Kubernetes Operator, cluster-scoped, in the mesh (it calls the APIM management API) |
-| `zero-trust` | STRICT mTLS and deny-by-default for `gravitee` and `ping`, see [Zero trust](#zero-trust) |
+| `zero-trust` | STRICT mTLS, deny-by-default and gateway egress rules for every meshed namespace, see [Zero trust](#zero-trust) |
 | `mongodb` | MongoDB Controllers for Kubernetes (`MongoDBCommunity` only) |
 | `redis` | OT redis-operator |
 | `strimzi` | Strimzi Kafka operator, watching every namespace (no Kafka cluster is created) |
@@ -178,8 +194,9 @@ Nothing to run: the `apim`, `am` and `ae` Applications install the Gravitee
 charts from `helm.gravitee.io` with values from
 [`gravitee/values/`](gravitee/values). Values that carry a hostname are set
 from the domain in [`argocd/apps/templates`](argocd/apps/templates); the
-routes are in [`routes/`](routes). All three share the `gravitee`
-namespace, one MongoDB (a database each) and, for APIM rate limiting, Redis.
+routes are in [`routes/`](routes). APIM and AM share one MongoDB, with a
+database each, in the `gravitee` namespace; APIM's gateway also uses Redis
+there for rate limiting.
 
 | | URL | Login |
 |---|---|---|
@@ -206,31 +223,69 @@ kubectl -n istio-system get secret lab-ca -o jsonpath='{.data.ca\.crt}' | base64
 
 ## Zero trust
 
-`gravitee` and `ping` are locked down by Istio, enforced by ztunnel on every
+Every meshed namespace is locked down by Istio, enforced by ztunnel on every
 connection ([`platform/zero-trust`](platform/zero-trust)):
 
 - **STRICT mTLS.** A caller without a mesh identity is refused, even from
   inside the cluster.
 - **Deny by default.** An empty AuthorizationPolicy per namespace allows
-  nothing. Each real call path is then allowed by the caller's identity
-  (its ServiceAccount) and the destination port:
+  nothing. Each real call path is then allowed by the caller's namespace
+  (each Gravitee component has its own) and the destination port:
 
 | To | From | Port |
 |---|---|---|
-| APIM console, portal, gateway, management API | north-south gateway | 8080, 8082, 8083 |
-| APIM management API | GKO | 8083 |
-| AM console, gateway, management API | north-south gateway | 8080, 8092, 8093 |
-| MongoDB | APIM, AM, MongoDB itself | 27017 |
-| Redis | APIM | 6379 |
-| Alert Engine | APIM, AM | 8072 |
-| podinfo (`ping`) | north-south gateway, APIM | 9898 |
+| `apim`: console, portal, management API | north-south gateway | 8080, 8083 |
+| `apim`: management API | `gko` | 8083 |
+| `apim-gateway` | north-south gateway | 8082 |
+| `am`: console, management API | north-south gateway | 8080, 8093 |
+| `am-gateway` | north-south gateway | 8092 |
+| `gravitee`: MongoDB | `apim`, `apim-gateway`, `am`, `am-gateway`, MongoDB itself | 27017 |
+| `gravitee`: Redis | `apim-gateway` | 6379 |
+| `gravitee`: Alert Engine | `apim`, `apim-gateway`, `am`, `am-gateway` | 8072 |
+| `ping`: podinfo | north-south gateway, `apim-gateway` | 9898 |
 
-The internal 180xx ports are not reachable from anything. Two limits:
+The internal 180xx ports are not reachable from anything.
+
+### The gateways cannot move laterally
+
+The gateways run configuration that users write: API endpoints in APIM, HTTP
+callouts and identity providers in AM. Whatever that configuration points
+at, a gateway must not be able to reach into the cluster. It can reach the
+public internet.
+
+- **Each component has its own MongoDB user**, limited to its own database.
+  The APIM gateway's user can read and write the APIM database and nothing
+  else: no admin rights, and nothing of AM's. Redis, which the APIM gateway
+  needs for rate limiting, has a password. An API aimed at either still has
+  to authenticate.
+- **Egress NetworkPolicies** on `apim-gateway` and `am-gateway` limit
+  outbound traffic, to any destination in or out of the mesh. Each gateway
+  may reach:
+  - cluster DNS;
+  - its own few in-cluster dependencies;
+  - public IPs only. Every private, carrier-grade NAT, link-local (cloud
+    metadata) and loopback range is excluded, which covers pods, services,
+    the nodes and the Kubernetes API.
+
+| Gateway | In-cluster destinations it may reach |
+|---|---|
+| APIM | MongoDB (its configuration), Redis, Alert Engine, podinfo |
+| AM | MongoDB (its own user and token store; it cannot run without it), Alert Engine |
+
+podinfo is there because it is the lab's published `/ping` API. Delete that
+rule in [`egress.yaml`](platform/zero-trust/egress.yaml) to allow internet
+backends only.
+
+Two limits:
 
 - **The rules are L4, not L7.** They check identity and port, not paths or
   methods; that would need a waypoint proxy per namespace.
-- **The identities are per product.** Every APIM pod runs as `apim-apim` and
-  every AM pod as `am-am`, because each chart uses one ServiceAccount.
+- **Both gateways can still reach MongoDB**, because on Community Edition
+  they read their configuration from it. A TCP-proxy API aimed at MongoDB
+  meets authentication, and a user limited to that product's database.
+  With an enterprise licence, the APIM gateway could instead read from the
+  management API's bridge and lose MongoDB access entirely. Without one,
+  the bridge plugin refuses to activate.
 
 A denied connection shows up in ztunnel's log:
 
@@ -295,8 +350,9 @@ off. Install the licence once the cluster exists, before or after
 make license LICENSE_FILE=/path/to/license.key
 ```
 
-This creates the Secret `gravitee-license` in `gravitee` and restarts any
-Gravitee pods already running. If the cluster is already bootstrapped, it
+This creates the Secret `gravitee-license` in `gravitee`. kubernetes-replicator
+copies it into every namespace that runs a Gravitee component. The command
+then restarts any Gravitee pods already running. If the cluster is already bootstrapped, it
 then re-runs `make bootstrap`. Bootstrap sees the Secret, so Argo CD adds the
 `ae` Application and turns alerting on in APIM and AM.
 

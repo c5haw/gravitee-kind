@@ -8,7 +8,7 @@
 
 # Shared MongoDB from gravitee/data. LOCAL-ONLY password, see mongodb.yaml.
 mongo:
-  uri: mongodb://gravitee:local-only-not-a-secret@mongodb-svc.gravitee.svc.cluster.local:27017/gravitee-apim?replicaSet=mongodb&authSource=admin&serverSelectionTimeoutMS=30000&connectTimeoutMS=30000
+  uri: mongodb://apim:local-only-apim-not-a-secret@mongodb-svc.gravitee.svc.cluster.local:27017/gravitee-apim?replicaSet=mongodb&authSource=admin&serverSelectionTimeoutMS=30000&connectTimeoutMS=30000
 
 management:
   type: mongodb
@@ -41,17 +41,6 @@ installation:
 api:
   enabled: true
   replicaCount: 1
-  # The bridge the gateway reads its configuration from, instead of MongoDB.
-  # Service port 92 -> 18092. Bound to all interfaces: the default, localhost,
-  # is unreachable from the gateway pod. LOCAL-ONLY password.
-  services:
-    bridge:
-      enabled: true
-      host: 0.0.0.0
-      authentication:
-        type: basic
-        users:
-          gateway: local-only-not-a-secret
   analytics:
     type: none
   otelTraces:
@@ -92,24 +81,17 @@ gateway:
   replicaCount: 1
   # Deployed on its own, in the apim-gateway namespace (argocd/apps).
   #
-  # No MongoDB: the gateway reads its configuration from the management API's
-  # bridge (api.services.bridge below). management.type stays mongodb for the
-  # management API, so the gateway is switched over by environment, which
-  # overrides its gravitee.yml. The keys must be the repositories.management.*
-  # ones: with the deprecated management.* keys the gateway picks `http` but
-  # the bridge client reads no URL, and the gateway fails to start.
-  # LOCAL-ONLY password.
+  # Its own MongoDB user: read/write on the APIM database only, no dbAdmin,
+  # nothing of AM's. It overrides mongo.uri, which the management API keeps.
+  #
+  # The gateway cannot drop MongoDB altogether on Community Edition. The
+  # alternative, reading its configuration from the management API's bridge,
+  # is an enterprise feature: without a licence the gateway logs "Plugin
+  # 'repository-bridge-http-client' detected but not activated" and fails to
+  # start. LOCAL-ONLY password.
   env:
-    - name: gravitee_repositories_management_type
-      value: http
-    - name: gravitee_repositories_management_http_url
-      value: http://apim-api.apim.svc.cluster.local:92/
-    - name: gravitee_repositories_management_http_authentication_type
-      value: basic
-    - name: gravitee_repositories_management_http_authentication_basic_username
-      value: gateway
-    - name: gravitee_repositories_management_http_authentication_basic_password
-      value: local-only-not-a-secret
+    - name: gravitee_repositories_management_mongodb_uri
+      value: mongodb://apim-gateway:local-only-apim-gateway-not-a-secret@mongodb-svc.gravitee.svc.cluster.local:27017/gravitee-apim?replicaSet=mongodb&authSource=admin&serverSelectionTimeoutMS=30000&connectTimeoutMS=30000
   reporters:
     elasticsearch:
       enabled: false

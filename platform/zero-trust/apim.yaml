@@ -50,23 +50,3 @@ spec:
       to:
         - operation:
             ports: ["8083"]
----
-# The APIM gateway reads its configuration from the management API's bridge,
-# never from MongoDB.
-apiVersion: security.istio.io/v1
-kind: AuthorizationPolicy
-metadata:
-  name: bridge-from-gateway
-  namespace: apim
-spec:
-  selector:
-    matchLabels:
-      app.kubernetes.io/component: api
-  action: ALLOW
-  rules:
-    - from:
-        - source:
-            namespaces: [apim-gateway]
-      to:
-        - operation:
-            ports: ["18092"]

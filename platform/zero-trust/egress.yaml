@@ -16,7 +16,7 @@
 # (HBONE), whatever its real port; ztunnel checks the real port at the other
 # end, against the AuthorizationPolicies. Enforced by kindnet.
 
-# APIM gateway: no MongoDB, no Kubernetes API.
+# APIM gateway: no Kubernetes API, no other namespace's workloads.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -36,14 +36,15 @@ spec:
       ports:
         - {port: 53, protocol: UDP}
         - {port: 53, protocol: TCP}
-    # The management API's bridge: its configuration.
+    # MongoDB: where the gateway reads its configuration, as a user limited
+    # to the APIM database.
     - to:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: apim
+              kubernetes.io/metadata.name: gravitee
           podSelector:
             matchLabels:
-              app.kubernetes.io/component: api
+              app: mongodb-svc
       ports:
         - {port: 15008, protocol: TCP}
     # Redis, for rate limiting.

@@ -15,8 +15,9 @@ metadata:
   namespace: gravitee
 spec: {}
 ---
-# MongoDB: the APIM and AM control planes, the AM gateway (its user and token
-# store), and the replica set's own members. NOT the APIM gateway.
+# MongoDB: APIM and AM, control planes and gateways, and the replica set's
+# own members. Each authenticates as its own user, limited to its own
+# database (gravitee/data/mongodb.yaml).
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
 metadata:
@@ -30,7 +31,7 @@ spec:
   rules:
     - from:
         - source:
-            namespaces: [apim, am, am-gateway, gravitee]
+            namespaces: [apim, apim-gateway, am, am-gateway, gravitee]
       to:
         - operation:
             ports: ["27017"]

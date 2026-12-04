@@ -8,7 +8,7 @@
 
 # Shared MongoDB from gravitee/data. LOCAL-ONLY password, see mongodb.yaml.
 mongo:
-  uri: mongodb://gravitee:local-only-not-a-secret@mongodb-svc.gravitee.svc.cluster.local:27017/gravitee-am?replicaSet=mongodb&authSource=admin&serverSelectionTimeoutMS=30000&connectTimeoutMS=30000
+  uri: mongodb://am:local-only-am-not-a-secret@mongodb-svc.gravitee.svc.cluster.local:27017/gravitee-am?replicaSet=mongodb&authSource=admin&serverSelectionTimeoutMS=30000&connectTimeoutMS=30000
 
 management:
   type: mongodb
