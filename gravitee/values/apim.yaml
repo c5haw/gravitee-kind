@@ -133,6 +133,10 @@ ui:
 portal:
   enabled: true
   replicaCount: 1
+  # The new developer portal by default: the console's portal links open
+  # /portal-ui/next/. The classic portal stays at /portal-ui/. Access is
+  # switched on in argocd/apps/templates/apim.yaml.
+  defaultPortal: next
   # Served under /portal-ui/; see CONSOLE_BASE_HREF above.
   env:
     - name: PORTAL_BASE_HREF
