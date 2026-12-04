@@ -295,6 +295,9 @@ make stop        # pause the cluster; nothing is deleted
 make start       # resume it, then wait until it is healthy
 ```
 
+A resume takes about a minute and a half, against a rebuild that
+downloads images and runs every migration again.
+
 `make cluster` also starts one small pull-through cache per registry the
 cluster pulls from: Docker Hub, quay.io, registry.k8s.io, registry.istio.io
 and ghcr.io. These are `registry:2` containers named `gravitee-kind-cache-*`

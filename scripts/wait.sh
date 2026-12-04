@@ -76,6 +76,7 @@ assets() {
     failed=1
   fi
 }
+smoke() {
 check strict "ping via Istio ingress gateway"   http://ping.$d/
 check strict "ping via APIM gateway (GKO API)"  http://gateway.$d/ping
 check reach  "APIM console"                     http://apim.$d/console/
@@ -89,4 +90,22 @@ assets       "APIM console assets"              http://apim.$d/console/
 assets       "APIM portal assets (new)"         http://apim.$d/portal-ui/
 assets       "APIM portal assets (classic)"     http://apim.$d/portal-ui/classic/
 assets       "AM console assets"                http://am.$d/
-exit "$failed"
+}
+
+# Argo CD's health is not enough on its own. After `make start`, it reports
+# the status it saved before the stop, for a while, as pods restart. Retry
+# the checks until they all pass or the deadline is reached, and print
+# only the final round.
+round=0
+while :; do
+  failed=0
+  out=$(smoke)
+  round=$((round + 1))
+  if ! grep -q FAIL <<<"$out"; then break; fi
+  if [ "$SECONDS" -ge "$deadline" ]; then failed=1; break; fi
+  [ "$round" = 1 ] && echo "smoke tests not passing yet -- retrying until they do (${SECONDS}s)"
+  sleep 10
+done
+printf '%s\n' "$out"
+grep -q FAIL <<<"$out" && exit 1
+echo "all smoke tests passed (${SECONDS}s)"
