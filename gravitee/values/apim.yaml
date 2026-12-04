@@ -79,6 +79,45 @@ api:
 gateway:
   enabled: true
   replicaCount: 1
+  # No connections from the gateway to its own pod over loopback. An API
+  # endpoint, or an HTTP callout, of http://localhost:<port> never leaves the
+  # pod, so neither ztunnel nor the egress NetworkPolicies see it, and it would
+  # reach the gateway's internal management API (18xxx) and anything else
+  # listening here.
+  #
+  # Runs once, in the pod's network namespace, after istio-cni has set it up.
+  # It uses the same nftables backend as istio-cni (iptables-nft). Allowed
+  # over loopback:
+  #   - ztunnel's own sockets (mark 0x539), which deliver inbound traffic;
+  #   - replies on connections already accepted;
+  #   - 15001 and 15053: where istio-cni redirects the gateway's outbound
+  #     connections and DNS queries, to ztunnel.
+  #   - 8482: the debug server, which the gateway calls on itself for the
+  #     console's API debug mode. It runs the same API flows as 8082.
+  # Everything else to lo, IPv4 and IPv6, is refused.
+  extraInitContainers: |
+    - name: block-loopback
+      image: registry.istio.io/release/proxyv2:1.30.0
+      securityContext:
+        runAsUser: 0
+        runAsNonRoot: false
+        capabilities:
+          drop: [ALL]
+          add: [NET_ADMIN, NET_RAW]
+      command: ["sh", "-ec"]
+      args:
+        - |
+          for ipt in iptables-nft ip6tables-nft; do
+            $ipt -N GK_LOOPBACK
+            $ipt -A OUTPUT -o lo -j GK_LOOPBACK
+            $ipt -A GK_LOOPBACK -m mark --mark 0x539/0xfff -j RETURN
+            $ipt -A GK_LOOPBACK -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+            $ipt -A GK_LOOPBACK -p tcp -m multiport --dports 15001,15053,8482 -j RETURN
+            $ipt -A GK_LOOPBACK -p udp --dport 15053 -j RETURN
+            $ipt -A GK_LOOPBACK -p tcp -j REJECT --reject-with tcp-reset
+            $ipt -A GK_LOOPBACK -j DROP
+          done
+          iptables-nft -S GK_LOOPBACK
   # Deployed on its own, in the apim-gateway namespace (argocd/apps).
   #
   # Its own MongoDB user: read/write on the APIM database only, no dbAdmin,
