@@ -26,6 +26,12 @@ spec:
     redisSecret:
       name: redis-auth
       key: password
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 256Mi
   # The operator advertises port 9121 to Prometheus on every Redis Service,
   # exporter or not. Run it, so the target is real metrics rather than a
   # permanently failed scrape.
@@ -38,12 +44,6 @@ spec:
         memory: 32Mi
       limits:
         memory: 64Mi
-    resources:
-      requests:
-        cpu: 50m
-        memory: 64Mi
-      limits:
-        memory: 256Mi
   storage:
     volumeClaimTemplate:
       spec:
