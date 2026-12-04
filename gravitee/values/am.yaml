@@ -65,6 +65,8 @@ gateway:
   #   - replies on connections already accepted;
   #   - 15001 and 15053: where istio-cni redirects the gateway's outbound
   #     connections and DNS queries, to ztunnel.
+  #   - 8092: its own public port. Its health check connects to it; it is
+  #     exposed anyway.
   # Everything else to lo, IPv4 and IPv6, is refused.
   extraInitContainers: |
     - name: block-loopback
@@ -83,7 +85,7 @@ gateway:
             $ipt -A OUTPUT -o lo -j GK_LOOPBACK
             $ipt -A GK_LOOPBACK -m mark --mark 0x539/0xfff -j RETURN
             $ipt -A GK_LOOPBACK -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
-            $ipt -A GK_LOOPBACK -p tcp -m multiport --dports 15001,15053 -j RETURN
+            $ipt -A GK_LOOPBACK -p tcp -m multiport --dports 15001,15053,8092 -j RETURN
             $ipt -A GK_LOOPBACK -p udp --dport 15053 -j RETURN
             $ipt -A GK_LOOPBACK -p tcp -j REJECT --reject-with tcp-reset
             $ipt -A GK_LOOPBACK -j DROP

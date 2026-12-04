@@ -7,6 +7,10 @@
 # metrics in the pod, lost when it restarts).
 alertmanager:
   enabled: false
+# Istio reads a port's protocol from its name (Kiali KIA0601).
+prometheus-node-exporter:
+  service:
+    portName: http-metrics
 prometheus-pushgateway:
   enabled: false
 server:

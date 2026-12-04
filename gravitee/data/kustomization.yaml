@@ -6,4 +6,5 @@ namespace: gravitee
 
 resources:
   - mongodb.yaml
+  - mongodb-protocol.yaml
   - redis.yaml

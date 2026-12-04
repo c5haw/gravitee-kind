@@ -1,0 +1,27 @@
+# Tells Istio the MongoDB port speaks MongoDB (Kiali KIA0601: "Port name
+# must follow <protocol>[-suffix] form"). The MongoDB operator creates
+# mongodb-svc with a port named just `mongodb`. Nothing in this mesh is L7
+# yet, so today the protocol only matters to Kiali. With a waypoint, an
+# unnamed port is protocol-sniffed, which stalls a server-first protocol
+# like MongoDB's.
+#
+# A partial manifest, applied server-side: Argo CD owns only appProtocol, the
+# operator keeps the rest, and it leaves appProtocol alone when it
+# reconciles. Wave 1, after the MongoDBCommunity is Running, so that the
+# operator has already created the Service.
+#
+# Removing this file makes Argo CD prune mongodb-svc itself (the operator then
+# recreates it). Keep it, or drop the prune first.
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongodb-svc
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/sync-options: ServerSideApply=true
+    argocd.argoproj.io/compare-options: ServerSideDiff=true
+spec:
+  ports:
+    - port: 27017
+      protocol: TCP
+      appProtocol: mongo

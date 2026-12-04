@@ -14,3 +14,14 @@ helmCharts:
     # Explicit: the gko templates render `namespace: {{ .Release.Namespace }}`.
     namespace: gko
     valuesFile: values.yaml
+
+# The chart leaves the webhook Service's port unnamed. Istio reads a port's
+# protocol from its name (Kiali KIA0601); the API server calls it over HTTPS.
+patches:
+  - target:
+      kind: Service
+      name: gko-webhook
+    patch: |-
+      - op: add
+        path: /spec/ports/0/name
+        value: https-webhook
