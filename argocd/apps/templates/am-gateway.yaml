@@ -1,0 +1,46 @@
+# The AM gateway, on its own in the am-gateway namespace.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: am-gateway
+  namespace: argocd
+  annotations:
+    # After its control plane (wave 2).
+    argocd.argoproj.io/sync-wave: "3"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  # The same chart and values as the control plane; only the gateway enabled.
+  sources:
+    - repoURL: https://helm.gravitee.io
+      chart: am
+      targetRevision: 4.14.0
+      helm:
+        releaseName: am
+        valueFiles:
+          - $values/gravitee/values/am.yaml
+        valuesObject:
+          alerts:
+            enabled: {{ .Values.ae }}
+          api:
+            enabled: false
+          ui:
+            enabled: false
+    - repoURL: {{ .Values.repoURL }}
+      targetRevision: {{ .Values.targetRevision }}
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: am-gateway
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    # No CreateNamespace: platform/namespaces owns `am-gateway`, with its mesh label.
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

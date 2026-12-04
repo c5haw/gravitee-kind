@@ -11,6 +11,8 @@ CLUSTER      := gravitee
 CONTEXT      := kind-$(CLUSTER)
 KUBECTL      := kubectl --context $(CONTEXT)
 REPO_URL     := https://github.com/c5haw/gravitee-kind.git
+# Where the Gravitee components run (platform/namespaces).
+GRAVITEE_NAMESPACES := apim apim-gateway am am-gateway gravitee
 
 # Every hostname is <name>.$(DOMAIN). Given on the command line, it is passed to
 # Argo CD by `make bootstrap` and remembered in .domain for later targets.
@@ -68,10 +70,16 @@ license: ## install a Gravitee licence: make license LICENSE_FILE=/path/to/licen
 	@test -f "$(LICENSE_FILE)" || { echo "not found: $(LICENSE_FILE)"; exit 1; }
 	$(KUBECTL) create namespace gravitee --dry-run=client -o yaml \
 	  | $(KUBECTL) label --local -f - istio.io/dataplane-mode=ambient -o yaml | $(KUBECTL) apply -f -
+	@# kubernetes-replicator copies it into every namespace that runs a
+	@# Gravitee component.
 	$(KUBECTL) -n gravitee create secret generic gravitee-license \
-	  --from-file=license.key="$(LICENSE_FILE)" --dry-run=client -o yaml | $(KUBECTL) apply -f -
+	  --from-file=license.key="$(LICENSE_FILE)" --dry-run=client -o yaml \
+	  | $(KUBECTL) annotate --local -f - -o yaml \
+	      replicator.v1.mittwald.de/replicate-to='apim,apim-gateway,am,am-gateway' \
+	  | $(KUBECTL) apply -f -
 	@# Pods read the licence at startup; restart any that are already running.
-	-$(KUBECTL) -n gravitee rollout restart deploy -l 'app.kubernetes.io/instance in (apim,am,ae)'
+	-@for ns in $(GRAVITEE_NAMESPACES); do \
+	  $(KUBECTL) -n $$ns rollout restart deploy -l 'app.kubernetes.io/instance in (apim,am,ae)' 2>/dev/null; done
 	@# Already bootstrapped? Re-run it, so Argo CD adds Alert Engine.
 	@if $(KUBECTL) -n argocd get application root >/dev/null 2>&1; then $(MAKE) --no-print-directory bootstrap; fi
 
@@ -95,7 +103,7 @@ dns-status: ## what is configured for DOMAIN, and what resolves
 .PHONY: status
 status: ## Argo CD Applications and Gravitee pods
 	$(KUBECTL) -n argocd get applications
-	$(KUBECTL) -n gravitee get pods
+	@for ns in $(GRAVITEE_NAMESPACES); do echo "--- $$ns"; $(KUBECTL) -n $$ns get pods; done
 
 .PHONY: ping
 ping: ## 3. north-south smoke test, direct and through the APIM gateway

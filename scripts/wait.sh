@@ -8,11 +8,12 @@ d="${DOMAIN:-localhost}"
 
 timeout_s="${WAIT_TIMEOUT:-2400}"
 deadline=$((SECONDS + timeout_s))
-# root, platform, routes, gravitee-data, apim, am and gravitee-apis; plus ae
-# when a licence is installed (`make bootstrap` deploys it only then).
-expect=7
+# root, platform, routes, gravitee-data, apim, apim-gateway, am, am-gateway
+# and gravitee-apis; plus ae when a licence is installed (`make bootstrap`
+# deploys it only then).
+expect=9
 if kubectl -n gravitee get secret gravitee-license >/dev/null 2>&1; then
-  expect=8
+  expect=10
 else
   echo "no gravitee-license secret: Alert Engine is not deployed (see README)"
 fi

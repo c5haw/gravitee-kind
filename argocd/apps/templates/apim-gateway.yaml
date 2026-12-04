@@ -1,0 +1,49 @@
+# The APIM gateway, on its own in the apim-gateway namespace. It reads its
+# configuration from the control plane's bridge, never from MongoDB.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: apim-gateway
+  namespace: argocd
+  annotations:
+    # After its control plane (wave 2).
+    argocd.argoproj.io/sync-wave: "3"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  # The same chart and values as the control plane; only the gateway enabled.
+  sources:
+    - repoURL: https://helm.gravitee.io
+      chart: apim
+      targetRevision: 4.14.2
+      helm:
+        releaseName: apim
+        valueFiles:
+          - $values/gravitee/values/apim.yaml
+        valuesObject:
+          alerts:
+            enabled: {{ .Values.ae }}
+          api:
+            enabled: false
+          ui:
+            enabled: false
+          portal:
+            enabled: false
+    - repoURL: {{ .Values.repoURL }}
+      targetRevision: {{ .Values.targetRevision }}
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: apim-gateway
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    # No CreateNamespace: platform/namespaces owns `apim-gateway`, with its mesh label.
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

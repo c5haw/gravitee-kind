@@ -8,7 +8,7 @@
 
 # Shared MongoDB from gravitee/data. LOCAL-ONLY password, see mongodb.yaml.
 mongo:
-  uri: mongodb://gravitee:local-only-not-a-secret@mongodb-svc:27017/gravitee-am?replicaSet=mongodb&authSource=admin&serverSelectionTimeoutMS=30000&connectTimeoutMS=30000
+  uri: mongodb://gravitee:local-only-not-a-secret@mongodb-svc.gravitee.svc.cluster.local:27017/gravitee-am?replicaSet=mongodb&authSource=admin&serverSelectionTimeoutMS=30000&connectTimeoutMS=30000
 
 management:
   type: mongodb
@@ -17,7 +17,7 @@ management:
 # alerts.enabled is set in argocd/apps/templates: on only with a licence.
 alerts:
   endpoints:
-    - http://ae-engine:82/
+    - http://ae-engine.gravitee.svc.cluster.local:82/
   security:
     enabled: true
     username: admin

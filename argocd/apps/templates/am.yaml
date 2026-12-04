@@ -22,6 +22,10 @@ spec:
         # Left empty, the chart derives https://<ingress host> from the
         # disabled Ingress, which does not exist here.
         valuesObject:
+          # The control plane only. The gateway is the am-gateway Application,
+          # in its own namespace.
+          gateway:
+            enabled: false
           # Alerting needs Alert Engine, which needs a licence.
           alerts:
             enabled: {{ .Values.ae }}
@@ -42,12 +46,12 @@ spec:
       ref: values
   destination:
     server: https://kubernetes.default.svc
-    namespace: gravitee
+    namespace: am
   syncPolicy:
     automated:
       prune: true
       selfHeal: true
-    # No CreateNamespace: platform/namespaces owns `gravitee`, with its mesh label.
+    # No CreateNamespace: platform/namespaces owns `am`, with its mesh label.
     retry:
       limit: 10
       backoff:

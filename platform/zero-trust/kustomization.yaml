@@ -1,16 +1,19 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-# Zero trust for the meshed namespaces, enforced by ztunnel (Istio ambient):
+# Zero trust for every meshed namespace, enforced by ztunnel (Istio ambient):
 #   - STRICT mTLS: plaintext from outside the mesh is refused.
 #   - Deny by default: an empty AuthorizationPolicy allows nothing.
-#   - Then one ALLOW per real call path, by caller identity (the
-#     ServiceAccount, as a SPIFFE principal) and destination port.
+#   - Then one ALLOW per real call path, by caller (the namespace, or the
+#     north-south gateway's ServiceAccount) and destination port.
+# Plus egress NetworkPolicies on the two gateway namespaces: no lateral
+# movement through the cluster, public internet allowed (egress.yaml).
+#
+# Each Gravitee component has its own namespace, so the namespace is the
+# identity: apim, apim-gateway, am, am-gateway, gravitee (shared services).
 #
 # L4 only: identity and port, not paths or methods. Those need a waypoint
-# proxy per namespace. Identity is per product, not per component: every
-# APIM pod runs as apim-apim and every AM pod as am-am (the charts share one
-# ServiceAccount per release).
+# proxy per namespace.
 #
 # Wave 1: after Istio's CRDs (wave 0), before anything runs in these
 # namespaces.
@@ -18,6 +21,10 @@ commonAnnotations:
   argocd.argoproj.io/sync-wave: "1"
 
 resources:
+  - apim.yaml
+  - apim-gateway.yaml
+  - am.yaml
+  - am-gateway.yaml
   - gravitee.yaml
   - ping.yaml
   - egress.yaml

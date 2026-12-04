@@ -1,43 +1,29 @@
-# The APIM and AM gateways run user-defined configuration: APIs and their
-# endpoints in APIM, HTTP callouts and identity providers in AM. Whatever that
-# configuration points at, the gateways must not be able to move laterally
-# through the cluster. They may reach the public internet.
+# The gateways run user-defined configuration: API endpoints in APIM, HTTP
+# callouts and identity providers in AM. Whatever that points at, a gateway
+# must not be able to move laterally through the cluster. It may reach the
+# public internet.
 #
-# The AuthorizationPolicies only guard destinations IN the mesh. These
-# NetworkPolicies limit each gateway pod's egress, whatever the destination,
-# to:
+# AuthorizationPolicies only guard destinations IN the mesh. These
+# NetworkPolicies limit everything leaving a gateway namespace, whatever the
+# destination, to:
 #   - cluster DNS;
-#   - the few in-cluster dependencies it needs, by pod;
+#   - the few in-cluster dependencies each gateway needs, by pod;
 #   - public IPs: every private, carrier-grade NAT, link-local (cloud
 #     metadata) and loopback range is excluded. That covers pods, services,
 #     the kind nodes and the Kubernetes API.
 #
-# In the ambient mesh, a connection to a meshed pod leaves on port 15008
-# (HBONE), whatever its real port. ztunnel checks the real port at the other
-# end, against the AuthorizationPolicies.
-#
-# Enforced by kindnet, kind's network plugin.
+# In the ambient mesh a connection to a meshed pod leaves on port 15008
+# (HBONE), whatever its real port; ztunnel checks the real port at the other
+# end, against the AuthorizationPolicies. Enforced by kindnet.
 
-# Its own identity, so the mesh can tell the APIM gateway apart from the
-# management API (both used to run as apim-apim). Created before APIM starts.
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: apim-gateway
-  namespace: gravitee
----
-# APIM gateway: no MongoDB, no Kubernetes API. Its configuration comes from
-# the management API's bridge.
+# APIM gateway: no MongoDB, no Kubernetes API.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: apim-gateway-egress
-  namespace: gravitee
+  name: egress
+  namespace: apim-gateway
 spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/instance: apim
-      app.kubernetes.io/component: gateway
+  podSelector: {}
   policyTypes: [Egress]
   egress:
     - to:
@@ -50,30 +36,38 @@ spec:
       ports:
         - {port: 53, protocol: UDP}
         - {port: 53, protocol: TCP}
-    # The management API's bridge.
+    # The management API's bridge: its configuration.
     - to:
-        - podSelector:
+        - namespaceSelector:
             matchLabels:
-              app.kubernetes.io/instance: apim
+              kubernetes.io/metadata.name: apim
+          podSelector:
+            matchLabels:
               app.kubernetes.io/component: api
       ports:
         - {port: 15008, protocol: TCP}
     # Redis, for rate limiting.
     - to:
-        - podSelector:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: gravitee
+          podSelector:
             matchLabels:
               app: redis
       ports:
         - {port: 15008, protocol: TCP}
     # Alert Engine, when a licence is installed.
     - to:
-        - podSelector:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: gravitee
+          podSelector:
             matchLabels:
               app.kubernetes.io/instance: ae
       ports:
         - {port: 15008, protocol: TCP}
-    # podinfo: the one in-cluster backend the lab publishes (/ping). Remove
-    # this rule to allow internet backends only.
+    # podinfo: the lab's one published in-cluster backend (/ping). Remove this
+    # rule to allow internet backends only.
     - to:
         - namespaceSelector:
             matchLabels:
@@ -94,18 +88,15 @@ spec:
               - 169.254.0.0/16
               - 127.0.0.0/8
 ---
-# AM gateway: MongoDB is its own data store (users, tokens, sessions), which
-# it cannot work without. Nothing else in the cluster.
+# AM gateway: MongoDB is its own data store (users, tokens, sessions), which it
+# cannot work without. Nothing else in the cluster.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: am-gateway-egress
-  namespace: gravitee
+  name: egress
+  namespace: am-gateway
 spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/instance: am
-      app.kubernetes.io/component: gateway
+  podSelector: {}
   policyTypes: [Egress]
   egress:
     - to:
@@ -118,14 +109,22 @@ spec:
       ports:
         - {port: 53, protocol: UDP}
         - {port: 53, protocol: TCP}
+    # MongoDB.
     - to:
-        - podSelector:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: gravitee
+          podSelector:
             matchLabels:
               app: mongodb-svc
       ports:
         - {port: 15008, protocol: TCP}
+    # Alert Engine, when a licence is installed.
     - to:
-        - podSelector:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: gravitee
+          podSelector:
             matchLabels:
               app.kubernetes.io/instance: ae
       ports:

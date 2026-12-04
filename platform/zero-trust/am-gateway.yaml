@@ -1,0 +1,33 @@
+# AM gateway.
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: am-gateway
+spec:
+  mtls:
+    mode: STRICT
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: deny-all
+  namespace: am-gateway
+spec: {}
+---
+# OAuth2 / OIDC traffic, from the north-south gateway only.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: ingress
+  namespace: am-gateway
+spec:
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/northsouth/sa/gateway
+      to:
+        - operation:
+            ports: ["8092"]

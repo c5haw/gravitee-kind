@@ -2,7 +2,7 @@ apiVersion: networking.istio.io/v1
 kind: VirtualService
 metadata:
   name: am
-  namespace: gravitee
+  namespace: am
 spec:
   hosts:
     - am.{{ .Values.domain }}
@@ -32,7 +32,7 @@ apiVersion: networking.istio.io/v1
 kind: VirtualService
 metadata:
   name: am-gateway
-  namespace: gravitee
+  namespace: am-gateway
 spec:
   hosts:
     - auth.{{ .Values.domain }}

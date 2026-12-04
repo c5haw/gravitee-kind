@@ -4,7 +4,7 @@ kind: Kustomization
 # APIs that GKO publishes into APIM (the operator is in platform/gko):
 # podinfo, through the APIM gateway.
 #   curl http://gateway.<domain>/ping
-namespace: gravitee
+namespace: apim
 
 resources:
   - context.yaml

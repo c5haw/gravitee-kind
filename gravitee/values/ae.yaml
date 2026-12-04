@@ -1,5 +1,5 @@
 # Gravitee Alert Engine -- chart graviteeio/ae, release `ae`, namespace
-# `gravitee`. In-cluster only: APIM and AM connect to http://ae-engine:82.
+# `gravitee`. In-cluster only: APIM and AM connect to http://ae-engine.gravitee.svc.cluster.local:82.
 #
 # THERE IS NO AE 4.14. Alert Engine is versioned separately from APIM and AM;
 # 3.0.4 is the newest release, and the one APIM/AM 4.14 connect to.

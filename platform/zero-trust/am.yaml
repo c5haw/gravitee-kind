@@ -1,0 +1,33 @@
+# AM control plane: management API, console.
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: am
+spec:
+  mtls:
+    mode: STRICT
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: deny-all
+  namespace: am
+spec: {}
+---
+# From the north-south gateway: console (8080), management API (8093).
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: ingress
+  namespace: am
+spec:
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/northsouth/sa/gateway
+      to:
+        - operation:
+            ports: ["8080", "8093"]

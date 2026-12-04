@@ -2,7 +2,7 @@ apiVersion: networking.istio.io/v1
 kind: VirtualService
 metadata:
   name: apim
-  namespace: gravitee
+  namespace: apim
 spec:
   hosts:
     - apim.{{ .Values.domain }}
@@ -60,7 +60,7 @@ apiVersion: networking.istio.io/v1
 kind: VirtualService
 metadata:
   name: apim-gateway
-  namespace: gravitee
+  namespace: apim-gateway
 spec:
   hosts:
     - gateway.{{ .Values.domain }}

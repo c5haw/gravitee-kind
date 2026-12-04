@@ -8,7 +8,7 @@
 
 # Shared MongoDB from gravitee/data. LOCAL-ONLY password, see mongodb.yaml.
 mongo:
-  uri: mongodb://gravitee:local-only-not-a-secret@mongodb-svc:27017/gravitee-apim?replicaSet=mongodb&authSource=admin&serverSelectionTimeoutMS=30000&connectTimeoutMS=30000
+  uri: mongodb://gravitee:local-only-not-a-secret@mongodb-svc.gravitee.svc.cluster.local:27017/gravitee-apim?replicaSet=mongodb&authSource=admin&serverSelectionTimeoutMS=30000&connectTimeoutMS=30000
 
 management:
   type: mongodb
@@ -29,7 +29,7 @@ elasticsearch:
 # alerts.enabled is set in argocd/apps/templates: on only with a licence.
 alerts:
   endpoints:
-    - http://ae-engine:82/
+    - http://ae-engine.gravitee.svc.cluster.local:82/
   security:
     enabled: true
     username: admin
@@ -90,32 +90,32 @@ api:
 gateway:
   enabled: true
   replicaCount: 1
-  # Its own identity, so the mesh can tell it from the management API: it may
-  # not reach MongoDB, and it is the one component that proxies user-defined
-  # APIs (platform/zero-trust).
-  deployment:
-    serviceAccount: apim-gateway
+  # Deployed on its own, in the apim-gateway namespace (argocd/apps).
+  #
   # No MongoDB: the gateway reads its configuration from the management API's
   # bridge (api.services.bridge below). management.type stays mongodb for the
   # management API, so the gateway is switched over by environment, which
-  # overrides its gravitee.yml. LOCAL-ONLY password.
+  # overrides its gravitee.yml. The keys must be the repositories.management.*
+  # ones: with the deprecated management.* keys the gateway picks `http` but
+  # the bridge client reads no URL, and the gateway fails to start.
+  # LOCAL-ONLY password.
   env:
-    - name: gravitee_management_type
+    - name: gravitee_repositories_management_type
       value: http
-    - name: gravitee_management_http_url
-      value: http://apim-api.gravitee.svc.cluster.local:92/
-    - name: gravitee_management_http_authentication_type
+    - name: gravitee_repositories_management_http_url
+      value: http://apim-api.apim.svc.cluster.local:92/
+    - name: gravitee_repositories_management_http_authentication_type
       value: basic
-    - name: gravitee_management_http_authentication_basic_username
+    - name: gravitee_repositories_management_http_authentication_basic_username
       value: gateway
-    - name: gravitee_management_http_authentication_basic_password
+    - name: gravitee_repositories_management_http_authentication_basic_password
       value: local-only-not-a-secret
   reporters:
     elasticsearch:
       enabled: false
   ratelimit:
     redis:
-      host: redis
+      host: redis.gravitee.svc.cluster.local
       port: 6379
       # Matches gravitee/data/redis.yaml. LOCAL-ONLY.
       password: local-only-not-a-secret

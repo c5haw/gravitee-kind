@@ -1,0 +1,72 @@
+# APIM control plane: management API, console, portal.
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: apim
+spec:
+  mtls:
+    mode: STRICT
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: deny-all
+  namespace: apim
+spec: {}
+---
+# From the north-south gateway: console and portal UIs (8080), management API (8083).
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: ingress
+  namespace: apim
+spec:
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/northsouth/sa/gateway
+      to:
+        - operation:
+            ports: ["8080", "8083"]
+---
+# GKO publishes the APIs in gravitee/apis through the management API.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: from-gko
+  namespace: apim
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: api
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            namespaces: [gko]
+      to:
+        - operation:
+            ports: ["8083"]
+---
+# The APIM gateway reads its configuration from the management API's bridge,
+# never from MongoDB.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: bridge-from-gateway
+  namespace: apim
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: api
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            namespaces: [apim-gateway]
+      to:
+        - operation:
+            ports: ["18092"]

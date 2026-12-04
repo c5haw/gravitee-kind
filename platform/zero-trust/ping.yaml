@@ -1,3 +1,4 @@
+# podinfo.
 apiVersion: security.istio.io/v1
 kind: PeerAuthentication
 metadata:
@@ -14,9 +15,9 @@ metadata:
   namespace: ping
 spec: {}
 ---
-# podinfo: from the north-south gateway (ping.<domain>) and the APIM gateway
-# (the GKO-published /ping API). podinfo is the one in-cluster backend the APIM
-# gateway may proxy to; see egress.yaml.
+# From the north-south gateway (ping.<domain>) and the APIM gateway (the
+# GKO-published /ping API). podinfo is the one in-cluster backend the APIM
+# gateway may reach; see egress.yaml.
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
 metadata:
@@ -30,9 +31,7 @@ spec:
   rules:
     - from:
         - source:
-            principals:
-              - cluster.local/ns/northsouth/sa/gateway
-              - cluster.local/ns/gravitee/sa/apim-gateway
+            namespaces: [northsouth, apim-gateway]
       to:
         - operation:
             ports: ["9898"]
