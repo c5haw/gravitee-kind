@@ -25,6 +25,10 @@ spec:
     - repoURL: {{ .Values.repoURL }}
       targetRevision: {{ .Values.targetRevision }}
       ref: values
+    # Its AuthorizationPolicy, so it exists only when AE does.
+    - repoURL: {{ .Values.repoURL }}
+      targetRevision: {{ .Values.targetRevision }}
+      path: gravitee/ae
   destination:
     server: https://kubernetes.default.svc
     namespace: gravitee

@@ -54,22 +54,3 @@ spec:
       to:
         - operation:
             ports: ["6379"]
----
-# Alert Engine, when a licence is installed: APIM and AM send it events.
-apiVersion: security.istio.io/v1
-kind: AuthorizationPolicy
-metadata:
-  name: ae
-  namespace: gravitee
-spec:
-  selector:
-    matchLabels:
-      app.kubernetes.io/instance: ae
-  action: ALLOW
-  rules:
-    - from:
-        - source:
-            namespaces: [apim, apim-gateway, am, am-gateway]
-      to:
-        - operation:
-            ports: ["8072"]

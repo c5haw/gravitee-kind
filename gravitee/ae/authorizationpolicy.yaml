@@ -1,0 +1,21 @@
+# Who may reach Alert Engine. Deployed by the `ae` Application with AE itself,
+# so it exists only when a licence does. In platform/zero-trust it selected no
+# workload without a licence, which Kiali reports as KIA0004.
+# APIM and AM send it events.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: ae
+  namespace: gravitee
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: ae
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            namespaces: [apim, apim-gateway, am, am-gateway]
+      to:
+        - operation:
+            ports: ["8072"]

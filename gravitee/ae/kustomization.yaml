@@ -1,0 +1,9 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Alert Engine's mesh policy, applied by the `ae` Application next to the
+# chart (argocd/apps/templates/ae.yaml).
+namespace: gravitee
+
+resources:
+  - authorizationpolicy.yaml

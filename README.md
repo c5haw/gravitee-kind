@@ -257,7 +257,7 @@ connection ([`platform/zero-trust`](platform/zero-trust)):
 | `am-gateway` | north-south gateway | 8092 |
 | `gravitee`: MongoDB | `apim`, `apim-gateway`, `am`, `am-gateway`, MongoDB itself | 27017 |
 | `gravitee`: Redis | `apim-gateway` | 6379 |
-| `gravitee`: Alert Engine | `apim`, `apim-gateway`, `am`, `am-gateway` | 8072 |
+| `gravitee`: Alert Engine (with a licence; the rule ships with AE) | `apim`, `apim-gateway`, `am`, `am-gateway` | 8072 |
 | `ping`: podinfo | north-south gateway, `apim-gateway` | 9898 |
 | `monitoring`: Kiali | north-south gateway | 20001 |
 | `monitoring`: Prometheus, kube-state-metrics | `monitoring` | 9090, 8080 |

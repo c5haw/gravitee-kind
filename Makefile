@@ -128,7 +128,7 @@ argocd-password: ## print Argo CD's initial admin password
 
 .PHONY: validate
 validate: ## render every layer and chart locally (needs kustomize and helm)
-	@set -e; for d in platform gravitee/data gravitee/apis argocd/install; do \
+	@set -e; for d in platform gravitee/data gravitee/apis gravitee/ae argocd/install; do \
 	  kustomize build --enable-helm $$d >/dev/null && echo "  ok  $$d"; done
 	@set -e; for c in argocd/apps routes; do for d in localhost gravitee.test; do \
 	  helm template x $$c --set domain=$$d >/dev/null && echo "  ok  $$c (domain $$d)"; done; done
