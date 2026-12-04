@@ -34,8 +34,8 @@ spec:
         - operation:
             ports: ["20001"]
 ---
-# Inside the namespace: Kiali queries Prometheus (9090), Prometheus scrapes
-# kube-state-metrics (8080).
+# Inside the namespace: Kiali queries Prometheus (9090); Prometheus scrapes
+# kube-state-metrics (8080) and kube-state-metrics' own metrics (8081).
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
 metadata:
@@ -49,4 +49,4 @@ spec:
             namespaces: [monitoring]
       to:
         - operation:
-            ports: ["9090", "8080"]
+            ports: ["9090", "8080", "8081"]

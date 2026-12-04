@@ -19,3 +19,37 @@ external_services:
     enabled: false
   tracing:
     enabled: false
+# Fixed, not generated: left empty, the chart renders a new random key on
+# every render, which changes checksum/config and restarts Kiali on every
+# Argo CD sync (and Kiali reports itself unhealthy while it restarts). With
+# anonymous auth the key signs nothing that matters. LOCAL-ONLY.
+login_token:
+  signing_key: local-only-kiali-signing-key-32b
+# An API gateway answering 4xx is its clients' error (404: no such API, 401:
+# no credentials), not a sign of ill health. For the two gateway namespaces
+# only 5xx counts; everywhere else keeps Kiali's defaults.
+health_config:
+  rate:
+    - namespace: "apim-gateway|am-gateway"
+      tolerance:
+        - code: "5XX"
+          direction: ".*"
+          protocol: "http"
+          degraded: 0
+          failure: 10
+    - tolerance:
+        - code: "5XX"
+          direction: ".*"
+          protocol: "http"
+          degraded: 0
+          failure: 10
+        - code: "4XX"
+          direction: ".*"
+          protocol: "http"
+          degraded: 10
+          failure: 20
+        - code: "^[1-9]$|^1[0-6]$"
+          direction: ".*"
+          protocol: "grpc"
+          degraded: 0
+          failure: 10

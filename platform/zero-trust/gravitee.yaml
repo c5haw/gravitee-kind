@@ -54,3 +54,22 @@ spec:
       to:
         - operation:
             ports: ["6379"]
+---
+# Prometheus scrapes the Redis exporter (9121).
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: redis-metrics
+  namespace: gravitee
+spec:
+  selector:
+    matchLabels:
+      app: redis
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            namespaces: [monitoring]
+      to:
+        - operation:
+            ports: ["9121"]

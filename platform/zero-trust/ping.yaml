@@ -35,3 +35,22 @@ spec:
       to:
         - operation:
             ports: ["9898"]
+---
+# Prometheus scrapes podinfo's metrics (9797).
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: podinfo-metrics
+  namespace: ping
+spec:
+  selector:
+    matchLabels:
+      app: podinfo
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            namespaces: [monitoring]
+      to:
+        - operation:
+            ports: ["9797"]

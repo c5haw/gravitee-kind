@@ -234,8 +234,15 @@ Prometheus, which scrapes ztunnel.
 
 - **Read-only, no login.** It is reachable only from this machine, like the
   other consoles.
-- **L4 only.** Connections and bytes between workloads, not HTTP requests,
-  status codes or latencies: those need a waypoint proxy.
+- **Mostly L4.** Between workloads it sees connections and bytes. Request
+  rates and status codes appear only where Envoy is in the path: on traffic
+  from the north-south gateway. Inside the mesh those need a waypoint proxy.
+- **4xx on the gateways is not counted as ill health.** For `apim-gateway`
+  and `am-gateway`, only 5xx counts: a 404 (no such API) or 401 (no
+  credentials) is the client's error. Elsewhere Kiali's defaults apply.
+- **`gravitee` shows "Not Ready".** That is the MongoDB operator's arbiter
+  StatefulSet, `mongodb-arb`, which is deliberately scaled to 0. Kiali
+  treats 0 of 0 as not ready.
 
 ## Zero trust
 
@@ -260,7 +267,8 @@ connection ([`platform/zero-trust`](platform/zero-trust)):
 | `gravitee`: Alert Engine (with a licence; the rule ships with AE) | `apim`, `apim-gateway`, `am`, `am-gateway` | 8072 |
 | `ping`: podinfo | north-south gateway, `apim-gateway` | 9898 |
 | `monitoring`: Kiali | north-south gateway | 20001 |
-| `monitoring`: Prometheus, kube-state-metrics | `monitoring` | 9090, 8080 |
+| `monitoring`: Prometheus, kube-state-metrics | `monitoring` | 9090, 8080, 8081 |
+| Metrics endpoints: podinfo, Redis exporter | `monitoring` | 9797, 9121 |
 
 The internal 180xx ports are not reachable from anything.
 

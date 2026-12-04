@@ -26,6 +26,18 @@ spec:
     redisSecret:
       name: redis-auth
       key: password
+  # The operator advertises port 9121 to Prometheus on every Redis Service,
+  # exporter or not. Run it, so the target is real metrics rather than a
+  # permanently failed scrape.
+  redisExporter:
+    enabled: true
+    image: quay.io/opstree/redis-exporter:v1.84.0
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        memory: 64Mi
     resources:
       requests:
         cpu: 50m
