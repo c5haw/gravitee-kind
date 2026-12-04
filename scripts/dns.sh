@@ -6,9 +6,9 @@
 #   make dns-unset    scripts/dns.sh unset  <domain>
 #   make dns-status   scripts/dns.sh status <domain>
 #
-# macOS: dnsmasq (Homebrew) answers for the domain, and /etc/resolver/<domain>
-#   sends that domain's lookups -- and nothing else -- to it. Ported from
-#   geobee-io/toolbox (bin/lib/dns.sh).
+# macOS: dnsmasq, running as you on 127.0.0.1:53535, answers for the domain,
+#   and /etc/resolver/<domain> sends that domain's lookups -- and nothing
+#   else -- to it. Adapted from geobee-io/toolbox (bin/lib/dns.sh).
 # Linux: a marked block of the cluster's hostnames in /etc/hosts. That is not
 #   a wildcard: a hostname added to routes/ must be added to HOSTS below too.
 #
@@ -90,9 +90,22 @@ gateway_check() {
 }
 
 # ---------------------------------------------------------------- macOS ----
+#
+# dnsmasq runs as YOU, from a per-user launchd agent, on 127.0.0.1:53535 with
+# a config file of its own. A port above 1024 needs no root, so Homebrew never
+# runs under sudo: `sudo brew services`, the usual way to put dnsmasq on :53,
+# leaves root-owned files in a Homebrew you own and breaks the next
+# `brew install`. The only root write is /etc/resolver/<domain>, which tells
+# macOS to send that domain -- and nothing else -- to 127.0.0.1:53535.
 
-mac_conf() { echo "${DNSMASQ_CONF:-$(brew --prefix)/etc/dnsmasq.conf}"; }
+DNS_PORT=53535
+AGENT_LABEL="io.github.c5haw.gravitee-kind.dnsmasq"
+
+mac_dir() { echo "${GK_DNS_DIR:-$HOME/.config/gravitee-kind/dns}"; }
+mac_conf() { echo "$(mac_dir)/dnsmasq.conf"; }
+mac_plist() { echo "${LAUNCH_AGENTS_DIR:-$HOME/Library/LaunchAgents}/$AGENT_LABEL.plist"; }
 mac_resolver() { echo "${RESOLVER_DIR:-/etc/resolver}/$1"; }
+mac_dnsmasq() { echo "$(brew --prefix)/opt/dnsmasq/sbin/dnsmasq"; }
 
 # macOS caches aggressively. Without this the change is real but invisible.
 mac_flush() {
@@ -100,9 +113,98 @@ mac_flush() {
   sudo killall -HUP mDNSResponder 2>/dev/null || true
 }
 
-# `dig` is deliberately NOT used. It queries a nameserver directly and ignores
-# /etc/resolver, so it fails while every application resolves fine -- the most
-# common reason people conclude this setup is broken.
+# What an earlier version of this script left behind: blocks in Homebrew's
+# shared dnsmasq.conf, a dnsmasq on :53 started with `sudo brew services`, and
+# root-owned files in the Homebrew prefix that stop `brew` working for you.
+# Undo all three. Needs sudo, which mac_set has already asked for.
+mac_repair_legacy() {
+  local prefix shared user
+  prefix="$(brew --prefix)"
+  shared="$prefix/etc/dnsmasq.conf"
+  user="$(id -un)"
+  if [ -n "$(find "$prefix/opt/dnsmasq" "$prefix/Cellar/dnsmasq" "$prefix/sbin/dnsmasq" \
+      ! -user "$user" -print -quit 2>/dev/null)" ]; then
+    echo "repairing root-owned dnsmasq files in $prefix (left by sudo brew services)"
+    sudo chown -h "$user" "$prefix/opt/dnsmasq" "$prefix/sbin/dnsmasq" 2>/dev/null || true
+    sudo chown -R "$user" "$prefix/Cellar/dnsmasq" 2>/dev/null || true
+    sudo chmod -R u+rwX,go+rX "$prefix/Cellar/dnsmasq" 2>/dev/null || true
+  fi
+  if grep -q "^# >>> $MARK " "$shared" 2>/dev/null; then
+    echo "removing the old gravitee-kind blocks from $shared"
+    local body
+    body="$(awk -v m="# >>> $MARK " -v e="# <<< $MARK " '
+      index($0, m) == 1 { skip = 1; next }
+      index($0, e) == 1 { skip = 0; next }
+      !skip { print }' "$shared")"
+    write "$shared" "$body"
+    # The old daemon ran from Homebrew's system service; stop it without
+    # running brew as root again.
+    sudo launchctl bootout system/homebrew.mxcl.dnsmasq 2>/dev/null || true
+    sudo rm -f /Library/LaunchDaemons/homebrew.mxcl.dnsmasq.plist
+    sudo pkill -f -- "-C $shared" 2>/dev/null || true
+  fi
+}
+
+# Render our dnsmasq.conf from the domains that have a resolver file pointing
+# at our port: one config, however many domains are set.
+mac_render_conf() {
+  local d f domains=""
+  for f in "${RESOLVER_DIR:-/etc/resolver}"/*; do
+    [ -f "$f" ] && grep -qx "port $DNS_PORT" "$f" 2>/dev/null || continue
+    domains="$domains ${f##*/}"
+  done
+  {
+    echo "# Written by gravitee-kind scripts/dns.sh -- edits are overwritten."
+    echo "# Answers only for the domains below; forwards nothing anywhere."
+    echo "port=$DNS_PORT"
+    echo "listen-address=127.0.0.1"
+    echo "bind-interfaces"
+    echo "no-resolv"
+    echo "no-hosts"
+    for d in $domains; do
+      # local=: never forward, so AAAA gets an empty answer and clients use
+      # 127.0.0.1 -- kind publishes the gateway on IPv4 only.
+      echo "local=/$d/"
+      echo "address=/$d/127.0.0.1"
+    done
+  } >"$(mac_conf)"
+  echo "${domains# }"
+}
+
+mac_agent_reload() {
+  local plist uid
+  plist="$(mac_plist)"
+  uid="$(id -u)"
+  mkdir -p "$(dirname "$plist")"
+  cat >"$plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$AGENT_LABEL</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>$(mac_dnsmasq)</string>
+    <string>--keep-in-foreground</string>
+    <string>--conf-file=$(mac_conf)</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardErrorPath</key><string>$(mac_dir)/dnsmasq.log</string>
+</dict>
+</plist>
+EOF
+  launchctl bootout "gui/$uid/$AGENT_LABEL" 2>/dev/null || true
+  launchctl bootstrap "gui/$uid" "$plist"
+}
+
+mac_agent_remove() {
+  launchctl bootout "gui/$(id -u)/$AGENT_LABEL" 2>/dev/null || true
+  rm -f "$(mac_plist)"
+}
+
+# `dig` is deliberately NOT used: it queries a nameserver directly and ignores
+# /etc/resolver, so it fails while every application resolves fine.
 mac_check() {
   local domain="$1" probe out v4 v6
   probe="probe.$domain"
@@ -115,94 +217,78 @@ mac_check() {
     echo "ok         $probe -> 127.0.0.1, but also $v6 -- clients that prefer IPv6 may miss the gateway"
   else
     echo "FAIL       $probe -> ${v4:-nothing}"
-    echo "           is dnsmasq running? sudo brew services restart dnsmasq"
+    echo "           see $(mac_dir)/dnsmasq.log, then: make dns"
     return 1
   fi
 }
 
 mac_set() {
-  local domain="$1" conf body listen=""
+  local domain="$1" domains i
   if [ "$domain" = localhost ]; then
     echo "*.localhost already resolves to loopback on macOS -- no DNS set-up needed."
     return 0
   fi
   command -v brew >/dev/null || die "Homebrew is required (https://brew.sh)"
-  need_sudo "dnsmasq (port 53) and /etc/resolver"
-  conf="$(mac_conf)"
+  need_sudo "/etc/resolver/$domain"
+  mac_repair_legacy
 
-  command -v dnsmasq >/dev/null 2>&1 || [ -x "$(brew --prefix)/sbin/dnsmasq" ] \
-    || { echo "installing dnsmasq"; brew install dnsmasq; }
+  [ -x "$(mac_dnsmasq)" ] || { echo "installing dnsmasq"; brew install dnsmasq; }
+  [ -x "$(mac_dnsmasq)" ] || die "dnsmasq is not executable at $(mac_dnsmasq)"
 
-  # Idempotent: drop any block written for this domain, then add one.
-  body="$(strip_block "$conf" "$domain")"
+  # 644 explicitly: a restrictive umask under sudo makes these root-only.
+  sudo mkdir -p "${RESOLVER_DIR:-/etc/resolver}"
+  sudo chmod 755 "${RESOLVER_DIR:-/etc/resolver}"
+  printf 'nameserver 127.0.0.1\nport %s\n' "$DNS_PORT" \
+    | sudo tee "$(mac_resolver "$domain")" >/dev/null
+  sudo chmod 644 "$(mac_resolver "$domain")"
 
-  # Out of the box dnsmasq listens on every interface: an open resolver on
-  # whatever network the laptop joins. Pin it to loopback, unless the file
-  # already says where to listen. Never removed by `unset` -- it stays safe.
-  grep -q '^listen-address=' <<<"$body" || listen="
-$(begin listen)
-listen-address=127.0.0.1
-$(end listen)"
-
-  # local= : never forward this domain upstream. AAAA then gets an empty
-  # answer, so clients use 127.0.0.1 -- kind publishes the gateway on IPv4
-  # only, and Node, for one, tries ::1 first when it is offered.
-  write "$conf" "$body$listen
-$(begin "$domain")
-local=/$domain/
-address=/$domain/127.0.0.1
-$(end "$domain")"
-
-  sudo mkdir -p "$(dirname "$(mac_resolver "$domain")")"
-  write "$(mac_resolver "$domain")" "nameserver 127.0.0.1"
-
-  # dnsmasq binds :53, so it runs as root. `restart`, not `start`: start on a
-  # running service is a no-op that leaves the OLD config loaded.
-  sudo brew services restart dnsmasq >/dev/null 2>&1 \
-    || die "could not start dnsmasq -- try: sudo brew services restart dnsmasq"
+  mkdir -p "$(mac_dir)"
+  domains="$(mac_render_conf)"
+  mac_agent_reload
   mac_flush
 
   echo "$domain and everything under it -> 127.0.0.1"
-  echo "  conf      $conf"
+  echo "  dnsmasq   127.0.0.1:$DNS_PORT, as $(id -un), serving: $domains"
+  echo "  conf      $(mac_conf)"
   echo "  resolver  $(mac_resolver "$domain")"
-  # dnsmasq needs a moment after a restart.
-  local i
+  # dnsmasq needs a moment after a (re)start.
   for i in 1 2 3 4 5; do mac_check "$domain" >/dev/null 2>&1 && break; sleep 1; done
   mac_check "$domain"
 }
 
 mac_unset() {
-  local domain="$1" conf
+  local domain="$1" domains
   [ "$domain" = localhost ] && { echo "nothing configured for localhost on macOS."; return 0; }
-  command -v brew >/dev/null || die "Homebrew is required (https://brew.sh)"
-  need_sudo "/etc/resolver"
-  conf="$(mac_conf)"
-  [ -f "$conf" ] && write "$conf" "$(strip_block "$conf" "$domain")"
+  need_sudo "/etc/resolver/$domain"
   sudo rm -f "$(mac_resolver "$domain")"
-  sudo brew services restart dnsmasq >/dev/null 2>&1 || true
+  if [ -f "$(mac_conf)" ]; then
+    domains="$(mac_render_conf)"
+    if [ -n "$domains" ]; then mac_agent_reload; else mac_agent_remove; fi
+  fi
   mac_flush
   echo "$domain no longer resolves to 127.0.0.1."
-  echo "dnsmasq is left running on 127.0.0.1 -- it may serve other domains."
-  echo "Stop it with: sudo brew services stop dnsmasq"
 }
 
 mac_status() {
-  local domain="$1" conf
+  local domain="$1"
   echo "domain     $domain"
   if [ "$domain" = localhost ]; then
     echo "dnsmasq    not needed: macOS resolves *.localhost itself"
   else
-    conf="$(mac_conf)"
-    if pgrep -x dnsmasq >/dev/null; then echo "dnsmasq    running"; else echo "dnsmasq    NOT running -- make dns"; fi
-    if grep -qx "address=/$domain/127.0.0.1" "$conf" 2>/dev/null; then
-      echo "conf       address=/$domain/127.0.0.1"
+    if launchctl print "gui/$(id -u)/$AGENT_LABEL" 2>/dev/null | grep -q 'state = running'; then
+      echo "dnsmasq    running as $(id -un) on 127.0.0.1:$DNS_PORT"
     else
-      echo "conf       no entry in $conf -- make dns"
+      echo "dnsmasq    NOT running -- make dns"
     fi
-    if [ -f "$(mac_resolver "$domain")" ]; then
+    if grep -qx "address=/$domain/127.0.0.1" "$(mac_conf)" 2>/dev/null; then
+      echo "conf       $(mac_conf)"
+    else
+      echo "conf       no entry for $domain -- make dns"
+    fi
+    if grep -qx "port $DNS_PORT" "$(mac_resolver "$domain")" 2>/dev/null; then
       echo "resolver   $(mac_resolver "$domain")"
     else
-      echo "resolver   missing -- make dns"
+      echo "resolver   missing or from an older version -- make dns"
     fi
   fi
   gateway_check

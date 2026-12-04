@@ -33,8 +33,8 @@ host :80 ──► kind worker ──► Istio ingress gateway (northsouth)
 - `kind`, `kubectl` and `curl`. `kustomize` and `helm` only for `make validate`.
   Versions are pinned in [`.tool-versions`](.tool-versions) (`asdf install`).
 - **Host port 80** free (and 8443 for HTTPS).
-- For a [custom domain](#your-own-domain) on macOS: **Homebrew**, **sudo**,
-  and port **53** on 127.0.0.1 free for dnsmasq.
+- For a [custom domain](#your-own-domain) on macOS: **Homebrew** and
+  **sudo** (once, for `/etc/resolver`).
 - A **Gravitee licence** for Alert Engine and the enterprise features of APIM
   and AM. Everything else runs without one.
 
@@ -224,16 +224,19 @@ the `make` command line counts; a `DOMAIN` variable in your shell is ignored.
 
 | | What `make dns` does |
 |---|---|
-| macOS | Installs **dnsmasq** with Homebrew if it is missing. dnsmasq answers `<domain>` and everything under it with 127.0.0.1. `/etc/resolver/<domain>` sends only that domain's lookups to it. It answers IPv4 only, because kind publishes the gateway on IPv4. It listens on 127.0.0.1 only, unless your `dnsmasq.conf` already sets `listen-address`. For `localhost` it does nothing, because macOS already resolves it. |
+| macOS | Installs **dnsmasq** with Homebrew if it is missing, and runs it **as you**, from a launchd agent, on **127.0.0.1:53535** with its own config (`~/.config/gravitee-kind/dns`). It answers `<domain>` and everything under it with 127.0.0.1, IPv4 only, because kind publishes the gateway on IPv4. It forwards nothing anywhere. `/etc/resolver/<domain>` (the only file written with sudo) sends that domain's lookups, and nothing else, to it. Homebrew never runs as root, and Homebrew's own `dnsmasq.conf` and service are left alone. For `localhost` it does nothing, because macOS already resolves it. |
 | Linux | Adds a marked block of the cluster's hostnames to `/etc/hosts`, unless they already resolve. |
 
-The configuration it writes is marked `# >>> gravitee-kind dns <domain>`.
-Running `make dns` again rewrites that block, so it is safe to repeat.
+Running `make dns` again rewrites the same files, so it is safe to repeat.
+It also cleans up after the first version of this script, which ran dnsmasq
+on port 53 with `sudo brew services`: it removes that version's blocks from
+Homebrew's `dnsmasq.conf`, stops that daemon, and gives back to you any
+dnsmasq files in the Homebrew prefix that it left owned by root.
 
 | To | Run |
 |---|---|
 | Check DNS | `make dns-status` |
-| Remove it | `make dns-unset`. `make down` leaves DNS in place, so run this yourself when you are done. dnsmasq keeps running for any other domains it serves; stop it with `sudo brew services stop dnsmasq`. |
+| Remove it | `make dns-unset`. `make down` leaves DNS in place, so run this yourself when you are done. When no domain is left, the launchd agent is removed too. |
 | Switch domain | `make dns-unset`, then `make bootstrap DOMAIN=new.test`, then `make dns`. Argo CD re-renders every hostname in place. `bootstrap` does not touch DNS, and the unset must run first, while `.domain` still names the old domain. |
 | Go back to `localhost` | `make dns-unset`, then `make bootstrap DOMAIN=localhost`. |
 
