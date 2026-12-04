@@ -60,6 +60,23 @@ check() {
     failed=1
   fi
 }
+# A single-page app can answer 200 for its HTML and still 404 on every script,
+# if its <base href> does not match the path it is routed under. Load the main
+# bundle the way a browser resolves it.
+assets() {
+  local what="$1" url="$2" html base main code
+  html=$(curl -sS --max-time 10 "$url" 2>/dev/null || true)
+  base=$(printf '%s' "$html" | sed -n 's/.*<base href="\([^"]*\)".*/\1/p' | head -1)
+  main=$(printf '%s' "$html" | grep -oE 'src="main[^"]*\.js"' | head -1 | cut -d'"' -f2)
+  code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 \
+    "$(printf '%s' "$url" | cut -d/ -f1-3)${base:-/}$main" 2>/dev/null || true)
+  if [ -n "$main" ] && [ "$code" = 200 ]; then
+    printf '  ok    %-36s %s  (base %s)\n' "$what" "${base:-/}$main" "${base:-/}"
+  else
+    printf '  FAIL  %-36s %s  (%s, base %s)\n' "$what" "${base:-/}${main:-<no main bundle>}" "${code:-no answer}" "${base:-none}"
+    failed=1
+  fi
+}
 check strict "ping via Istio ingress gateway"   http://ping.$d/
 check strict "ping via APIM gateway (GKO API)"  http://gateway.$d/ping
 check reach  "APIM console"                     http://apim.$d/console/
@@ -69,4 +86,7 @@ check reach  "AM console"                       http://am.$d/
 check reach  "AM management API"                http://am.$d/management/
 check reach  "AM gateway"                       http://auth.$d/
 check reach  "Argo CD"                          http://argocd.$d/
+assets       "APIM console assets"              http://apim.$d/console/
+assets       "APIM portal assets"               http://apim.$d/portal-ui/
+assets       "AM console assets"                http://am.$d/
 exit "$failed"
