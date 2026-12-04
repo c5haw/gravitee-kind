@@ -237,8 +237,8 @@ Prometheus, which scrapes ztunnel.
 - **Mostly L4.** Between workloads it sees connections and bytes. Request
   rates and status codes appear only where Envoy is in the path: on traffic
   from the north-south gateway. Inside the mesh those need a waypoint proxy.
-- **4xx on the gateways is not counted as ill health.** For `apim-gateway`
-  and `am-gateway`, only 5xx counts: a 404 (no such API) or 401 (no
+- **4xx on the gateways is not counted as ill health.** For `apim-gateway`,
+  `am-gateway` and the north-south ingress gateway, only 5xx counts: a 404 (no such API) or 401 (no
   credentials) is the client's error. Elsewhere Kiali's defaults apply.
 - **`gravitee` shows "Not Ready".** That is the MongoDB operator's arbiter
   StatefulSet, `mongodb-arb`, which is deliberately scaled to 0. Kiali

@@ -26,11 +26,12 @@ external_services:
 login_token:
   signing_key: local-only-kiali-signing-key-32b
 # An API gateway answering 4xx is its clients' error (404: no such API, 401:
-# no credentials), not a sign of ill health. For the two gateway namespaces
-# only 5xx counts; everywhere else keeps Kiali's defaults.
+# no credentials), not a sign of ill health. For the two gateway namespaces,
+# and for the north-south ingress gateway that passes those answers on, only
+# 5xx counts; everywhere else keeps Kiali's defaults.
 health_config:
   rate:
-    - namespace: "apim-gateway|am-gateway"
+    - namespace: "apim-gateway|am-gateway|northsouth"
       tolerance:
         - code: "5XX"
           direction: ".*"
