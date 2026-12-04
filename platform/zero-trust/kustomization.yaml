@@ -1,0 +1,22 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Zero trust for the meshed namespaces, enforced by ztunnel (Istio ambient):
+#   - STRICT mTLS: plaintext from outside the mesh is refused.
+#   - Deny by default: an empty AuthorizationPolicy allows nothing.
+#   - Then one ALLOW per real call path, by caller identity (the
+#     ServiceAccount, as a SPIFFE principal) and destination port.
+#
+# L4 only: identity and port, not paths or methods. Those need a waypoint
+# proxy per namespace. Identity is per product, not per component: every
+# APIM pod runs as apim-apim and every AM pod as am-am (the charts share one
+# ServiceAccount per release).
+#
+# Wave 1: after Istio's CRDs (wave 0), before anything runs in these
+# namespaces.
+commonAnnotations:
+  argocd.argoproj.io/sync-wave: "1"
+
+resources:
+  - gravitee.yaml
+  - ping.yaml

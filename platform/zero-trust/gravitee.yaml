@@ -1,0 +1,137 @@
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: gravitee
+spec:
+  mtls:
+    mode: STRICT
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: deny-all
+  namespace: gravitee
+spec: {}
+---
+# APIM from the north-south gateway: console UI and portal (8080), gateway
+# (8082), management API (8083). The 180xx internal ports stay closed.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: apim-ingress
+  namespace: gravitee
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: apim
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals: [cluster.local/ns/northsouth/sa/gateway]
+      to:
+        - operation:
+            ports: ["8080", "8082", "8083"]
+---
+# The APIM management API from GKO, which publishes the APIs in gravitee/apis.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: apim-api-from-gko
+  namespace: gravitee
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: apim
+      app.kubernetes.io/component: api
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals: [cluster.local/ns/gko/sa/gko-controller-manager]
+      to:
+        - operation:
+            ports: ["8083"]
+---
+# AM from the north-south gateway: console UI (8080), gateway (8092),
+# management API (8093).
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: am-ingress
+  namespace: gravitee
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: am
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals: [cluster.local/ns/northsouth/sa/gateway]
+      to:
+        - operation:
+            ports: ["8080", "8092", "8093"]
+---
+# MongoDB: APIM, AM, and the replica set's own members.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: mongodb
+  namespace: gravitee
+spec:
+  selector:
+    matchLabels:
+      app: mongodb-svc
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/gravitee/sa/apim-apim
+              - cluster.local/ns/gravitee/sa/am-am
+              - cluster.local/ns/gravitee/sa/mongodb-kubernetes-appdb
+      to:
+        - operation:
+            ports: ["27017"]
+---
+# Redis: APIM only (gateway rate limiting).
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: redis
+  namespace: gravitee
+spec:
+  selector:
+    matchLabels:
+      app: redis
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals: [cluster.local/ns/gravitee/sa/apim-apim]
+      to:
+        - operation:
+            ports: ["6379"]
+---
+# Alert Engine, when a licence is installed: APIM and AM send it events.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: ae
+  namespace: gravitee
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: ae
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/gravitee/sa/apim-apim
+              - cluster.local/ns/gravitee/sa/am-am
+      to:
+        - operation:
+            ports: ["8072"]

@@ -1,12 +1,14 @@
 # Every namespace, created first (sync wave -99999), so each one has its mesh
 # label before Istio is up and long before anything is scheduled into it.
 #
-# IN the ambient mesh: `ping` and `gravitee` (APIM, AM, AE, MongoDB, Redis).
+# IN the ambient mesh: `ping` and `gravitee` (APIM, AM, AE, MongoDB, Redis),
+# both zero trust (platform/zero-trust), and `gko`: GKO calls the APIM
+# management API, and STRICT mTLS refuses any caller without a mesh identity.
 # The Gravitee Applications do not create their namespace; if this file did
 # not, Argo CD's CreateNamespace would make it unlabelled and nothing in it
 # would join the mesh.
 #
-# OUT of the mesh, on purpose: the operator namespaces. A controller whose
+# OUT of the mesh, on purpose: the other operator namespaces. A controller whose
 # API-server calls go through ztunnel can stall long enough to lose its
 # leader-election lease and exit, over and over ("leader election lost").
 apiVersion: v1
@@ -33,6 +35,8 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: gko
+  labels:
+    istio.io/dataplane-mode: ambient
 ---
 apiVersion: v1
 kind: Namespace

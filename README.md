@@ -136,7 +136,8 @@ The `platform` Application is one kustomization, ordered by its own sync waves:
 | `replicator` | kubernetes-replicator, which copies the CA secret between namespaces |
 | `cert-manager`, `istio-csr` | a self-signed lab root CA. cert-manager issues every mesh workload certificate through istio-csr. |
 | `cni`, `istio` | Istio **ambient** mode (istio-cni, istiod, ztunnel), with istiod's own CA off |
-| `gko` | Gravitee Kubernetes Operator, cluster-scoped |
+| `gko` | Gravitee Kubernetes Operator, cluster-scoped, in the mesh (it calls the APIM management API) |
+| `zero-trust` | STRICT mTLS and deny-by-default for `gravitee` and `ping`, see [Zero trust](#zero-trust) |
 | `mongodb` | MongoDB Controllers for Kubernetes (`MongoDBCommunity` only) |
 | `redis` | OT redis-operator |
 | `strimzi` | Strimzi Kafka operator, watching every namespace (no Kafka cluster is created) |
@@ -201,6 +202,40 @@ certificate from the lab CA for `<domain>` and `*.<domain>`. To trust it:
 
 ```bash
 kubectl -n istio-system get secret lab-ca -o jsonpath='{.data.ca\.crt}' | base64 -d > lab-ca.crt
+```
+
+## Zero trust
+
+`gravitee` and `ping` are locked down by Istio, enforced by ztunnel on every
+connection ([`platform/zero-trust`](platform/zero-trust)):
+
+- **STRICT mTLS.** A caller without a mesh identity is refused, even from
+  inside the cluster.
+- **Deny by default.** An empty AuthorizationPolicy per namespace allows
+  nothing. Each real call path is then allowed by the caller's identity
+  (its ServiceAccount) and the destination port:
+
+| To | From | Port |
+|---|---|---|
+| APIM console, portal, gateway, management API | north-south gateway | 8080, 8082, 8083 |
+| APIM management API | GKO | 8083 |
+| AM console, gateway, management API | north-south gateway | 8080, 8092, 8093 |
+| MongoDB | APIM, AM, MongoDB itself | 27017 |
+| Redis | APIM | 6379 |
+| Alert Engine | APIM, AM | 8072 |
+| podinfo (`ping`) | north-south gateway, APIM | 9898 |
+
+The internal 180xx ports are not reachable from anything. Two limits:
+
+- **The rules are L4, not L7.** They check identity and port, not paths or
+  methods; that would need a waypoint proxy per namespace.
+- **The identities are per product.** Every APIM pod runs as `apim-apim` and
+  every AM pod as `am-am`, because each chart uses one ServiceAccount.
+
+A denied connection shows up in ztunnel's log:
+
+```bash
+kubectl -n ztunnel logs ds/ztunnel | grep 'policy rejection'
 ```
 
 ## Your own domain

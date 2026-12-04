@@ -1,0 +1,37 @@
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: ping
+spec:
+  mtls:
+    mode: STRICT
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: deny-all
+  namespace: ping
+spec: {}
+---
+# podinfo: from the north-south gateway (ping.<domain>) and the APIM gateway
+# (the GKO-published /ping API).
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: podinfo
+  namespace: ping
+spec:
+  selector:
+    matchLabels:
+      app: podinfo
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/northsouth/sa/gateway
+              - cluster.local/ns/gravitee/sa/apim-apim
+      to:
+        - operation:
+            ports: ["9898"]
